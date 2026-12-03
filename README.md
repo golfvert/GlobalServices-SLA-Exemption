@@ -84,6 +84,7 @@ sla_breaches = max(0, prometheus_breach_hours - exempted_hours)
   For a full month, the query is made at 00:00 UTC on the 1st of the next month with `R` = the month's length.
   For the current month, it is made "now" with `R` = time since the 1st at 00:00 UTC.
 - `exempted_hours` is the sum of `exemption_hours` of Global Cache exemptions that **start** in that month.
+- Only the Global Caches listed in `config/global-services.json` are reported; anything else Prometheus returns is ignored.
 - The window is the 6 previous full months plus the current month so far. Older months are never rewritten.
 
 **Authentication:** the Prometheus requests use HTTP basic authentication with the repository secrets `USERNAME` and `PASSWORD` (*Settings → Secrets and variables → Actions*).
