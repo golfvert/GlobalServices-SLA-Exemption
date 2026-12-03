@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global Services SLA Exemption</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2430; --muted: #5b6575;
+    --border: #d5dae1; --accent: #1f5fae; --accent-text: #ffffff;
+    --error: #b42318; --ok: #146c2e; --code: #eef1f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161c; --card: #1b2029; --text: #e6e9ee; --muted: #9aa4b2;
+      --border: #333b48; --accent: #5b9cf0; --accent-text: #0b1220;
+      --error: #f2867c; --ok: #6fd08c; --code: #232a35;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; }
+  form { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+  .field { margin-bottom: 18px; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .hint { color: var(--muted); font-size: 0.875rem; margin-top: 4px; }
+  select, input, textarea {
+    width: 100%; padding: 9px 10px; font: inherit; color: var(--text);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+  }
+  textarea { min-height: 110px; resize: vertical; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 520px) { .row { grid-template-columns: 1fr; } }
+  .error { color: var(--error); font-size: 0.875rem; margin-top: 4px; min-height: 1em; }
+  [aria-invalid="true"] { border-color: var(--error); }
+  button { background: var(--accent); color: var(--accent-text); border: 0; border-radius: 6px;
+           padding: 10px 18px; font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  #summary { margin-top: 20px; display: none; }
+  #summary pre { background: var(--code); padding: 12px; border-radius: 6px; overflow-x: auto; font-size: .85rem; }
+  .status { margin-top: 14px; }
+  .status.err { color: var(--error); }
+  footer { color: var(--muted); font-size: .85rem; margin-top: 24px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Global Services SLA Exemption</h1>
+  <p class="lead">Request an SLA exemption for a WIS2 Global Service. Submitting opens a prefilled GitHub issue; an automated check then adds the entry to the data file. All times are UTC.</p>
+
+  <form id="f" novalidate>
+    <div class="field">
+      <label for="service">Global Service</label>
+      <select id="service" required><option value="">Loading list…</option></select>
+      <div class="error" id="service-err"></div>
+    </div>
+
+    <div class="field">
+      <label for="comment">Description</label>
+      <textarea id="comment" required placeholder="Reason for the exemption, e.g. cause and impact…"></textarea>
+      <div class="hint"><span id="count">0</span> / <span id="max">2000</span> characters</div>
+      <div class="error" id="comment-err"></div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="start">Start (UTC)</label>
+        <input type="datetime-local" id="start" step="60" required>
+        <div class="error" id="start-err"></div>
+      </div>
+      <div class="field">
+        <label for="end">End (UTC)</label>
+        <input type="datetime-local" id="end" step="60" required>
+        <div class="error" id="end-err"></div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="value" id="value-label">Exemption duration (in hours)</label>
+      <input type="number" id="value" inputmode="numeric" step="1" required>
+      <div class="hint" id="value-hint"></div>
+      <div class="error" id="value-err"></div>
+    </div>
+
+    <button type="submit" id="submit">Review and submit on GitHub</button>
+    <div class="status" id="status" role="status"></div>
+  </form>
+
+  <section id="summary">
+    <p>A new tab should have opened with a prefilled GitHub issue. Check it and press <strong>Create</strong>. If the tab did not open, <a id="issue-link" target="_blank" rel="noopener">open it here</a>.</p>
+    <pre id="preview"></pre>
+  </section>
+
+  <footer>Data: <code>data/sla-exemptions.jsonl</code> · Service list: <code>config/global-services.json</code></footer>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  let cfg = null;
+  const serviceIndex = {};
+
+  // Work out owner/repo: config value wins, else derive from <owner>.github.io/<repo>/
+  function detectRepo() {
+    if (cfg.repository) return cfg.repository;
+    const host = location.hostname;
+    const m = host.match(/^([^.]+)\.github\.io$/i);
+    if (m) {
+      const first = location.pathname.split('/').filter(Boolean)[0];
+      return m[1] + '/' + (first || (m[1] + '.github.io'));
+    }
+    return '';
+  }
+
+  function fillServices() {
+    const sel = $('service');
+    sel.innerHTML = '<option value="">Choose a Global Service…</option>';
+    for (const group of cfg.service_types) {
+      const og = document.createElement('optgroup');
+      og.label = group.type + 's';
+      for (const s of group.services) {
+        const o = document.createElement('option');
+        o.value = s.id;
+        o.textContent = s.id + ' (' + s.centre + ')';
+        og.appendChild(o);
+        serviceIndex[s.id] = group.type;
+      }
+      sel.appendChild(og);
+    }
+  }
+
+  // datetime-local gives "YYYY-MM-DDTHH:MM"; we treat it as UTC.
+  function toUtcIso(v) {
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(v)) return null;
+    const s = v.length === 16 ? v + ':00' : v;
+    const d = new Date(s + 'Z');
+    return isNaN(d) ? null : d.toISOString().replace('.000Z', 'Z');
+  }
+
+  function setErr(id, msg) {
+    $(id + '-err').textContent = msg || '';
+    $(id).setAttribute('aria-invalid', msg ? 'true' : 'false');
+    return !msg;
+  }
+
+  function validate() {
+    let ok = true;
+    const service = $('service').value;
+    ok &= setErr('service', serviceIndex[service] ? '' : 'Choose a Global Service.');
+
+    const start = toUtcIso($('start').value);
+    const end = toUtcIso($('end').value);
+    ok &= setErr('start', start ? '' : 'Enter a start date and time.');
+    let endMsg = end ? '' : 'Enter an end date and time.';
+    if (start && end && Date.parse(end) <= Date.parse(start)) endMsg = 'End must be after start.';
+    if (end && Date.parse(end) > Date.now()) endMsg = endMsg || 'End must be in the past.';
+    ok &= setErr('end', endMsg);
+
+    const raw = $('value').value.trim();
+    const vf = cfg.duration_field;
+    let vMsg = '';
+    if (!/^-?\d+$/.test(raw)) vMsg = 'Enter a whole number.';
+    else {
+      const n = Number(raw);
+      if (n < vf.min || n > vf.max) vMsg = `Must be between ${vf.min} and ${vf.max}.`;
+    }
+    ok &= setErr('value', vMsg);
+
+    const c = $('comment').value.trim();
+    let cMsg = '';
+    if (!c) cMsg = 'Add a short description.';
+    else if (c.length > cfg.comment_max_length) cMsg = `Keep it under ${cfg.comment_max_length} characters.`;
+    ok &= setErr('comment', cMsg);
+
+    if (!ok) return null;
+    return {
+      schema_version: 1,
+      global_service: service,
+      service_type: serviceIndex[service],
+      start, end,
+      exemption_hours: Number(raw),
+      comment: c
+    };
+  }
+
+  function buildIssueUrl(repo, rec) {
+    const title = `${cfg.issue_title_prefix} ${rec.global_service} ${rec.start.slice(0, 16).replace('T', ' ')}Z`;
+    const body = [
+      'This issue was created by the Global Services SLA Exemption form. Do not edit the JSON block below;',
+      'an automated check will validate it and add it to `data/sla-exemptions.jsonl`.',
+      '',
+      '<!-- wis2-sla-exemption -->',
+      '```json',
+      JSON.stringify(rec, null, 2),
+      '```'
+    ].join('\n');
+    return `https://github.com/${repo}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+  }
+
+  $('comment').addEventListener('input', () => { $('count').textContent = $('comment').value.length; });
+
+  $('f').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const rec = validate();
+    if (!rec) { $('status').className = 'status err'; $('status').textContent = 'Please fix the fields above.'; return; }
+    const repo = detectRepo();
+    if (!repo) {
+      $('status').className = 'status err';
+      $('status').textContent = 'Repository unknown: set "repository" (owner/name) in config/global-services.json.';
+      return;
+    }
+    $('status').className = 'status'; $('status').textContent = '';
+    const url = buildIssueUrl(repo, rec);
+    $('preview').textContent = JSON.stringify(rec, null, 2);
+    $('issue-link').href = url;
+    $('summary').style.display = 'block';
+    window.open(url, '_blank', 'noopener');
+  });
+
+  fetch('config/global-services.json', { cache: 'no-cache' })
+    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then((j) => {
+      cfg = j;
+      fillServices();
+      $('value-label').textContent = cfg.duration_field.label;
+      $('value-hint').textContent = cfg.duration_field.help || '';
+      $('value').min = cfg.duration_field.min; $('value').max = cfg.duration_field.max;
+      $('max').textContent = cfg.comment_max_length;
+    })
+    .catch((err) => {
+      $('service').innerHTML = '<option value="">Could not load service list</option>';
+      $('submit').disabled = true;
+      $('status').className = 'status err';
+      $('status').textContent = 'Could not load config/global-services.json (' + err.message + ').';
+    });
+})();
+</script>
+</body>
+</html>
