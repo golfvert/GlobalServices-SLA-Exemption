@@ -1,0 +1,70 @@
+// Shared helpers for the entry form (index.html) and the list page (manage.html).
+window.SLA = (() => {
+  const DATA_DIR = 'data';
+  const fileForYear = (year) => `${DATA_DIR}/${year}-sla-exemptions.jsonl`;
+
+  async function loadConfig() {
+    const r = await fetch('config/global-services.json', { cache: 'no-cache' });
+    if (!r.ok) throw new Error('config/global-services.json: HTTP ' + r.status);
+    return r.json();
+  }
+
+  // owner/repo: config value wins, else derive from <owner>.github.io/<repo>/
+  function detectRepo(cfg) {
+    if (cfg.repository) return cfg.repository;
+    const m = location.hostname.match(/^([^.]+)\.github\.io$/i);
+    if (m) {
+      const first = location.pathname.split('/').filter(Boolean)[0];
+      return m[1] + '/' + (first || (m[1] + '.github.io'));
+    }
+    return '';
+  }
+
+  // Read a repository file. The GitHub API gives the latest commit straight away;
+  // the Pages copy can lag a minute behind, so it is only the fallback.
+  async function readRepoFile(repo, path) {
+    if (repo) {
+      try {
+        const r = await fetch(`https://api.github.com/repos/${repo}/contents/${path}`,
+          { headers: { Accept: 'application/vnd.github.raw' }, cache: 'no-store' });
+        if (r.ok) return await r.text();
+        if (r.status === 404) return null;
+      } catch (e) { /* fall through to the Pages copy */ }
+    }
+    const r = await fetch(path + '?t=' + Date.now(), { cache: 'no-store' });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(path + ': HTTP ' + r.status);
+    return r.text();
+  }
+
+  function parseJsonl(text) {
+    return (text || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => JSON.parse(l));
+  }
+
+  async function listYears(repo) {
+    const text = await readRepoFile(repo, `${DATA_DIR}/index.json`);
+    if (!text) return [];
+    return JSON.parse(text).files.map((f) => f.year).sort((a, b) => b - a);
+  }
+
+  async function loadYear(repo, year) {
+    return parseJsonl(await readRepoFile(repo, fileForYear(year)));
+  }
+
+  function issueUrl(repo, title, payload, intro) {
+    const body = [
+      intro,
+      'Do not edit the JSON block below; an automated check will validate it and update the data file.',
+      '',
+      '<!-- wis2-sla-exemption -->',
+      '```json',
+      JSON.stringify(payload, null, 2),
+      '```'
+    ].join('\n');
+    return `https://github.com/${repo}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+  }
+
+  const fmt = (iso) => iso ? iso.slice(0, 16).replace('T', ' ') + 'Z' : '';
+
+  return { fileForYear, loadConfig, detectRepo, listYears, loadYear, issueUrl, fmt };
+})();

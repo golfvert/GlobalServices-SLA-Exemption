@@ -1,4 +1,4 @@
-name: Ingest SLA exemption from issue
+name: Apply SLA exemption change from issue
 
 on:
   issues:
@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Validate and append
+      - name: Validate and apply
         id: ingest
         continue-on-error: true
         env:
@@ -34,17 +34,15 @@ jobs:
 
       - name: Commit and push
         if: steps.ingest.outcome == 'success'
-        env:
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
-          if git diff --quiet -- data/sla-exemptions.jsonl; then
+          git add -A data
+          if git diff --cached --quiet; then
             echo "No change to commit."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/sla-exemptions.jsonl
-          git commit -m "Add SLA exemption from issue #${ISSUE_NUMBER}"
+          git commit -F ingest-commit.txt
           for i in 1 2 3 4; do
             git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
             sleep $((i * 5))

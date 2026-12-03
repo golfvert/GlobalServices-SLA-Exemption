@@ -1,16 +1,28 @@
 #!/usr/bin/env python3
-"""Validate an SLA exemption submitted through a GitHub issue and append it to the JSON Lines file.
+"""Apply an SLA exemption change submitted through a GitHub issue.
+
+The issue body holds a JSON block with an "action":
+  create  - add a new exemption (its id is the issue number)
+  update  - replace the fields of exemption "id"
+  delete  - remove exemption "id"
+(An entry without "action" is treated as "create", for issues opened before edits existed.)
+
+Data lives in one JSON Lines file per year, chosen by the year of the start time:
+  data/<year>-sla-exemptions.jsonl
+data/index.json lists the yearly files so the web pages can find them.
 
 Inputs (environment variables, set by the workflow):
   ISSUE_BODY, ISSUE_NUMBER, ISSUE_AUTHOR, ISSUE_AUTHOR_ASSOCIATION, ISSUE_CREATED_AT
 Optional:
   CONFIG_PATH (default config/global-services.json)
-  DATA_PATH   (default data/sla-exemptions.jsonl)
-  RESULT_PATH (default ingest-result.md) - a Markdown message the workflow posts back on the issue.
+  DATA_DIR    (default data)
+  RESULT_PATH (default ingest-result.md)  - Markdown posted back on the issue
+  COMMIT_PATH (default ingest-commit.txt) - commit message for the workflow
 
-Exit code 0 = appended, 1 = rejected (message in RESULT_PATH).
+Exit code 0 = applied (or nothing to do), 1 = rejected (reason in RESULT_PATH).
 Standard library only.
 """
+import glob
 import json
 import os
 import re
@@ -18,17 +30,94 @@ import sys
 from datetime import datetime, timezone
 
 CONFIG_PATH = os.environ.get("CONFIG_PATH", "config/global-services.json")
-DATA_PATH = os.environ.get("DATA_PATH", "data/sla-exemptions.jsonl")
+DATA_DIR = os.environ.get("DATA_DIR", "data")
 RESULT_PATH = os.environ.get("RESULT_PATH", "ingest-result.md")
+COMMIT_PATH = os.environ.get("COMMIT_PATH", "ingest-commit.txt")
+LEGACY_PATH = os.path.join(DATA_DIR, "sla-exemptions.jsonl")
+YEAR_FILE_RE = re.compile(r"^(\d{4})-sla-exemptions\.jsonl$")
 
 ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 ALLOWED_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}
-ALLOWED_KEYS = {"schema_version", "global_service", "service_type", "start", "end", "exemption_hours", "comment"}
+FIELD_KEYS = {"global_service", "service_type", "start", "end", "exemption_hours", "comment"}
+ENTRY_KEYS = {"schema_version", "action", "id"} | FIELD_KEYS
 
 
-def write_result(text):
-    with open(RESULT_PATH, "w", encoding="utf-8") as fh:
+def write(path, text):
+    with open(path, "w", encoding="utf-8") as fh:
         fh.write(text)
+
+
+def year_path(year):
+    return os.path.join(DATA_DIR, f"{year}-sla-exemptions.jsonl")
+
+
+def now_iso():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+# ---------- storage ----------
+
+def read_jsonl(path):
+    out = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if line:
+                out.append(json.loads(line))
+    return out
+
+
+def load_all():
+    """Return {id: record} across all yearly files, plus the legacy single file if still present."""
+    records = {}
+    paths = sorted(glob.glob(os.path.join(DATA_DIR, "*-sla-exemptions.jsonl")))
+    if os.path.exists(LEGACY_PATH):
+        paths.insert(0, LEGACY_PATH)
+    for path in paths:
+        if path != LEGACY_PATH and not YEAR_FILE_RE.match(os.path.basename(path)):
+            continue
+        for rec in read_jsonl(path):
+            records[rec["issue"]] = rec
+    return records
+
+
+def save_all(records):
+    """Rewrite every yearly file from scratch, sorted by start time, and refresh data/index.json."""
+    os.makedirs(DATA_DIR, exist_ok=True)
+    by_year = {}
+    for rec in records.values():
+        by_year.setdefault(int(rec["start"][:4]), []).append(rec)
+
+    for path in glob.glob(os.path.join(DATA_DIR, "*-sla-exemptions.jsonl")):
+        m = YEAR_FILE_RE.match(os.path.basename(path))
+        if m and int(m.group(1)) not in by_year:
+            os.remove(path)
+    if os.path.exists(LEGACY_PATH):
+        os.remove(LEGACY_PATH)
+
+    index = []
+    for year in sorted(by_year):
+        recs = sorted(by_year[year], key=lambda r: (r["start"], r["issue"]))
+        write(year_path(year), "".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in recs))
+        index.append({"year": year, "path": year_path(year).replace(os.sep, "/"), "count": len(recs)})
+    write(os.path.join(DATA_DIR, "index.json"), json.dumps({"files": index}, indent=2) + "\n")
+
+
+# ---------- parsing and validation ----------
+
+def extract_entry(body):
+    if "<!-- wis2-sla-exemption -->" not in body:
+        raise ValueError("The issue does not contain the form marker. Please submit through the web pages.")
+    m = re.search(r"```json\s*(\{.*?\})\s*```", body, re.S)
+    if not m:
+        raise ValueError("No JSON block found in the issue.")
+    try:
+        entry = json.loads(m.group(1))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"The JSON block is not valid JSON: {exc}") from exc
+    if not isinstance(entry, dict):
+        raise ValueError("The JSON block must be an object.")
+    return entry
 
 
 def parse_time(value, name, errors):
@@ -38,39 +127,18 @@ def parse_time(value, name, errors):
     return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
 
-def extract_record(body):
-    if "<!-- wis2-sla-exemption -->" not in body:
-        raise ValueError("The issue does not contain the form marker. Please submit through the web form.")
-    m = re.search(r"```json\s*(\{.*?\})\s*```", body, re.S)
-    if not m:
-        raise ValueError("No JSON block found in the issue.")
-    try:
-        rec = json.loads(m.group(1))
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"The JSON block is not valid JSON: {exc}") from exc
-    if not isinstance(rec, dict):
-        raise ValueError("The JSON block must be an object.")
-    return rec
-
-
-def validate(rec, cfg):
+def validate_fields(entry, cfg):
     errors = []
     services = {s["id"]: g["type"] for g in cfg["service_types"] for s in g["services"]}
 
-    extra = set(rec) - ALLOWED_KEYS
-    if extra:
-        errors.append(f"Unexpected fields: {', '.join(sorted(extra))}.")
-    if rec.get("schema_version") != 1:
-        errors.append("`schema_version` must be 1.")
-
-    svc = rec.get("global_service")
+    svc = entry.get("global_service")
     if svc not in services:
         errors.append(f"`global_service` `{svc}` is not in the configured list.")
-    elif rec.get("service_type") != services[svc]:
+    elif entry.get("service_type") != services[svc]:
         errors.append(f"`service_type` must be `{services[svc]}` for `{svc}`.")
 
-    start = parse_time(rec.get("start"), "start", errors)
-    end = parse_time(rec.get("end"), "end", errors)
+    start = parse_time(entry.get("start"), "start", errors)
+    end = parse_time(entry.get("end"), "end", errors)
     if start and end:
         if end <= start:
             errors.append("`end` must be after `start`.")
@@ -78,13 +146,13 @@ def validate(rec, cfg):
             errors.append("`end` must be in the past.")
 
     vf = cfg["duration_field"]
-    val = rec.get("exemption_hours")
+    val = entry.get("exemption_hours")
     if not isinstance(val, int) or isinstance(val, bool):
         errors.append("`exemption_hours` must be an integer.")
     elif not (vf["min"] <= val <= vf["max"]):
         errors.append(f"`exemption_hours` must be between {vf['min']} and {vf['max']}.")
 
-    comment = rec.get("comment")
+    comment = entry.get("comment")
     if not isinstance(comment, str) or not comment.strip():
         errors.append("`comment` must be a non-empty text.")
     elif len(comment) > cfg["comment_max_length"]:
@@ -93,73 +161,118 @@ def validate(rec, cfg):
     return errors, start, end
 
 
-def already_ingested(issue_number):
-    if not os.path.exists(DATA_PATH):
-        return False
-    with open(DATA_PATH, encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if line and json.loads(line).get("issue") == issue_number:
-                return True
-    return False
+def fields_from(entry, start, end):
+    return {
+        "global_service": entry["global_service"],
+        "service_type": entry["service_type"],
+        "start": entry["start"],
+        "end": entry["end"],
+        "duration_minutes": int((end - start).total_seconds() // 60),
+        "exemption_hours": entry["exemption_hours"],
+        "comment": entry["comment"].strip(),
+    }
 
+
+def reject(errors):
+    if isinstance(errors, str):
+        errors = [errors]
+    write(RESULT_PATH, "The submission was rejected:\n\n" + "\n".join(f"- {e}" for e in errors) +
+          "\n\nFix the JSON block (edit the issue) or start again from the web pages.")
+    return 1
+
+
+def show(rec):
+    return f"```json\n{json.dumps(rec, ensure_ascii=False, indent=2)}\n```"
+
+
+# ---------- main ----------
 
 def main():
     with open(CONFIG_PATH, encoding="utf-8") as fh:
         cfg = json.load(fh)
 
-    issue_number = int(os.environ["ISSUE_NUMBER"])
+    issue = int(os.environ["ISSUE_NUMBER"])
     author = os.environ.get("ISSUE_AUTHOR", "")
     association = os.environ.get("ISSUE_AUTHOR_ASSOCIATION", "NONE")
+    is_collaborator = association in ALLOWED_ASSOCIATIONS
 
-    if cfg.get("require_collaborator", True) and association not in ALLOWED_ASSOCIATIONS:
-        write_result(f"Sorry @{author}, only repository collaborators can submit SLA exemptions. "
-                     "Ask a maintainer to add you, then reopen this issue.")
+    if cfg.get("require_collaborator", True) and not is_collaborator:
+        write(RESULT_PATH, f"Sorry @{author}, only repository collaborators can submit SLA exemptions. "
+                           "Ask a maintainer to add you, then reopen this issue.")
         return 1
-
-    if already_ingested(issue_number):
-        write_result(f"Issue #{issue_number} is already in `{DATA_PATH}`. Nothing to do.")
-        return 0
 
     try:
-        rec = extract_record(os.environ.get("ISSUE_BODY", ""))
+        entry = extract_entry(os.environ.get("ISSUE_BODY", ""))
     except ValueError as exc:
-        write_result(f"Could not read the submission: {exc}")
-        return 1
+        return reject(str(exc))
 
-    errors, start, end = validate(rec, cfg)
+    action = entry.get("action", "create")
+    extra = set(entry) - ENTRY_KEYS
+    if extra:
+        return reject(f"Unexpected fields: {', '.join(sorted(extra))}.")
+    if entry.get("schema_version") != 1:
+        return reject("`schema_version` must be 1.")
+    if action not in ("create", "update", "delete"):
+        return reject("`action` must be create, update or delete.")
+
+    records = load_all()
+    migrated = os.path.exists(LEGACY_PATH)
+
+    # Already applied? (the workflow can run again when an issue is edited or reopened)
+    for rec in records.values():
+        if rec["issue"] == issue or issue in rec.get("change_issues", []):
+            write(RESULT_PATH, f"Issue #{issue} has already been applied. Nothing to do.")
+            if migrated:
+                save_all(records)
+                write(COMMIT_PATH, "Split SLA exemptions into yearly files")
+            return 0
+
+    if action == "create":
+        if "id" in entry:
+            return reject("A new exemption must not carry an `id`.")
+        errors, start, end = validate_fields(entry, cfg)
+        if errors:
+            return reject(errors)
+        rec = {"schema_version": 1, "issue": issue, **fields_from(entry, start, end),
+               "submitted_by": author, "submitted_at": os.environ.get("ISSUE_CREATED_AT", "") or now_iso()}
+        records[issue] = rec
+        save_all(records)
+        write(COMMIT_PATH, f"Add SLA exemption #{issue}")
+        write(RESULT_PATH, f"Added to `{year_path(rec['start'][:4])}`:\n\n{show(rec)}")
+        return 0
+
+    # update / delete
+    target = entry.get("id")
+    if not isinstance(target, int) or isinstance(target, bool):
+        return reject("`id` must be the number of the exemption to change.")
+    old = records.get(target)
+    if old is None:
+        return reject(f"Exemption #{target} was not found. It may already have been deleted.")
+    if not is_collaborator and old.get("submitted_by") != author:
+        return reject(f"Only collaborators or the original submitter (@{old.get('submitted_by')}) can change #{target}.")
+
+    if action == "delete":
+        if set(entry) - {"schema_version", "action", "id"}:
+            return reject("A delete request must only carry `schema_version`, `action` and `id`.")
+        del records[target]
+        save_all(records)
+        write(COMMIT_PATH, f"Delete SLA exemption #{target} (issue #{issue})")
+        write(RESULT_PATH, f"Deleted exemption #{target} from `{year_path(old['start'][:4])}`. It was:\n\n{show(old)}")
+        return 0
+
+    errors, start, end = validate_fields(entry, cfg)
     if errors:
-        write_result("The submission was rejected:\n\n" + "\n".join(f"- {e}" for e in errors) +
-                     "\n\nFix the JSON block (edit the issue) or submit a new entry through the form.")
-        return 1
-
-    out = {
-        "schema_version": 1,
-        "issue": issue_number,
-        "global_service": rec["global_service"],
-        "service_type": rec["service_type"],
-        "start": rec["start"],
-        "end": rec["end"],
-        "duration_minutes": int((end - start).total_seconds() // 60),
-        "exemption_hours": rec["exemption_hours"],
-        "comment": rec["comment"].strip(),
-        "submitted_by": author,
-        "submitted_at": os.environ.get("ISSUE_CREATED_AT", ""),
-    }
-
-    os.makedirs(os.path.dirname(DATA_PATH) or ".", exist_ok=True)
-    # Make sure the file ends with a newline before appending.
-    if os.path.exists(DATA_PATH) and os.path.getsize(DATA_PATH) > 0:
-        with open(DATA_PATH, "rb") as fh:
-            fh.seek(-1, os.SEEK_END)
-            needs_nl = fh.read(1) != b"\n"
-        if needs_nl:
-            with open(DATA_PATH, "a", encoding="utf-8") as fh:
-                fh.write("\n")
-    with open(DATA_PATH, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n")
-
-    write_result(f"Added to `{DATA_PATH}`:\n\n```json\n{json.dumps(out, ensure_ascii=False, indent=2)}\n```")
+        return reject(errors)
+    new = {**old, **fields_from(entry, start, end),
+           "updated_by": author, "updated_at": os.environ.get("ISSUE_CREATED_AT", "") or now_iso(),
+           "change_issues": old.get("change_issues", []) + [issue]}
+    records[target] = new
+    save_all(records)
+    moved = old["start"][:4] != new["start"][:4]
+    write(COMMIT_PATH, f"Update SLA exemption #{target} (issue #{issue})")
+    where = (f"moved from `{year_path(old['start'][:4])}` to `{year_path(new['start'][:4])}`" if moved
+             else f"in `{year_path(new['start'][:4])}`")
+    write(RESULT_PATH, f"Updated exemption #{target} ({where}):\n\n{show(new)}")
     return 0
 
 
