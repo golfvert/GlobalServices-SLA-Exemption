@@ -68,3 +68,38 @@ If the default branch is protected against direct pushes, allow `github-actions[
 ## Global Service list
 
 Taken from the WMO page "WIS 2.0 Global Services" (last update 28 October 2025), checked 3 December 2026: 4 Global Brokers, 6 Global Caches, 3 Global Discovery Catalogues, 2 Global Monitors. Check the identifiers against the WIS2 centre-ids you already use before going live.
+
+## Monthly Global Cache SLA breaches
+
+`.github/workflows/global-cache-sla.yml` runs `scripts/global_cache_sla.py`, which computes, for each Global Cache and each month:
+
+```
+sla_breaches = max(0, prometheus_breach_hours - exempted_hours)
+```
+
+- `prometheus_breach_hours` comes from the Global Broker Prometheus (`https://globalbroker.meteo.fr/prometheus`):
+  `count_over_time(wmo_wis2:scgc_cache_sla_met_combined_broad:1h[R]) - sum_over_time(...[R])`.
+  For a full month, the query is made at 00:00 UTC on the 1st of the next month with `R` = the month's length.
+  For the current month, it is made "now" with `R` = time since the 1st at 00:00 UTC.
+- `exempted_hours` is the sum of `exemption_hours` of Global Cache exemptions that **start** in that month.
+- The window is the 6 previous full months plus the current month so far. Older months are never rewritten.
+
+**Authentication:** the Prometheus requests use HTTP basic authentication with the repository secrets `USERNAME` and `PASSWORD` (*Settings → Secrets and variables → Actions*).
+
+**When it runs:** automatically after an exemption is created, edited or deleted, if it is a Global Cache exemption whose start (before or after an edit) is on or after the 1st of the month six months ago. It can also be run by hand from the Actions tab (*Compute Global Cache monthly SLA breaches → Run workflow*).
+
+**Output:** `results/global-cache/<YYYY-MM>.json`, one file per month:
+
+```json
+{
+  "month": "2026-11", "complete": true,
+  "period_start": "2026-11-01T00:00:00Z", "period_end": "2026-12-01T00:00:00Z",
+  "computed_at": "2026-12-03T20:49:37Z", "query": "...", "query_time": "2026-12-01T00:00:00Z",
+  "metric": "wmo_wis2:scgc_cache_sla_met_combined_broad:1h",
+  "caches": {
+    "jp-jma-global-cache": {"prometheus_breach_hours": 4, "exempted_hours": 3, "exemption_ids": [20], "sla_breaches": 1}
+  }
+}
+```
+
+`complete` is `false` for the current month. A full month's file is only rewritten when its numbers change.
