@@ -18,9 +18,12 @@ Environment (all optional):
   SLA_MONTHS      number of full months before the current one, default 6
   DATA_DIR        default data
   RESULTS_DIR     default results/global-cache
+  PROMETHEUS_USERNAME, PROMETHEUS_PASSWORD
+                  HTTP basic authentication (the workflow passes the USERNAME and PASSWORD secrets)
   NOW             override "now" (ISO 8601 UTC, e.g. 2026-12-03T20:00:00Z), for tests
 Standard library only.
 """
+import base64
 import glob
 import json
 import os
@@ -79,7 +82,12 @@ def periods(now, months=MONTHS):
 def query(range_seconds, at):
     q = f"count_over_time({METRIC}[{range_seconds}s]) - sum_over_time({METRIC}[{range_seconds}s])"
     url = f"{PROMETHEUS_URL}/api/v1/query?" + urllib.parse.urlencode({"query": q, "time": int(at.timestamp())})
-    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "sla-exemption-action"})
+    headers = {"Accept": "application/json", "User-Agent": "sla-exemption-action"}
+    user, password = os.environ.get("PROMETHEUS_USERNAME", ""), os.environ.get("PROMETHEUS_PASSWORD", "")
+    if user or password:
+        token = base64.b64encode(f"{user}:{password}".encode()).decode()
+        headers["Authorization"] = f"Basic {token}"
+    req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=60) as r:
         payload = json.load(r)
     if payload.get("status") != "success":
