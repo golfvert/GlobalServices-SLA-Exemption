@@ -125,9 +125,9 @@
   </section>
 
   <section class="card">
-    <h3>Yearly view: last 12 months</h3>
-    <div class="sub" id="year-sub"></div>
-    <div class="table-wrap" id="yearly"></div>
+    <h3>Last 12 months</h3>
+    <div class="sub" id="rolling-sub"></div>
+    <div class="table-wrap" id="rolling"></div>
   </section>
 
   <footer class="downloads">
@@ -150,9 +150,9 @@
   const label = (c) => `<span class="long">${esc(c)}</span><span class="short" title="${esc(c)}">${esc(c.replace(/-global-cache$/, ''))}</span>`;
   const n = (v) => (v === null || v === undefined) ? '–' : v;
   // Thresholds
-  const RED_ABOVE = 14;        // a month is red when SLA breaches > 14
-  const TERMINATE_ABOVE = 6;   // more than 6 red months in the last 12 -> To be terminated
-  const SUSPEND_ABOVE = 3;     // more than 3 red months in the last 12 -> To be suspended
+  const RED_ABOVE = 14;        // a month is faulty (red) when SLA breaches > 14
+  const TERMINATE_ABOVE = 6;   // more than 6 faulty months in the last 12 -> To be terminated
+  const SUSPEND_ABOVE = 3;     // more than 3 faulty months in the last 12 -> To be suspended
   const stepClass = (v) => v === null || v === undefined ? 'na' : v <= 0 ? 'z' : v > RED_ABOVE ? 'hi' : 'lo';
   const addMonth = (m, k) => { const i = Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1 + k; return `${Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, '0')}`; };
   let window12 = [];
@@ -164,7 +164,7 @@
   function select(m) {
     selected = m;
     try { history.replaceState(null, '', '#' + m); } catch (e) {}
-    renderChips(); renderDetail(); renderHeat(); renderYearly();
+    renderChips(); renderDetail(); renderHeat(); renderRolling();
   }
 
   function renderChips() {
@@ -231,13 +231,13 @@
       '<span>· no data</span><span>* month in progress</span>';
   }
 
-  function renderYearly() {
+  function renderRolling() {
     const caches = [...new Set(months.flatMap((m) => Object.keys(m.caches)))].sort();
-    $('year-sub').textContent = window12.length
-      ? `${monthName(window12[0])} to ${monthName(window12[window12.length - 1])}. Red month: more than ${RED_ABOVE} SLA breaches. ` +
-        `To be terminated: more than ${TERMINATE_ABOVE} red months. To be suspended: more than ${SUSPEND_ABOVE}. Otherwise satisfactory.`
+    $('rolling-sub').textContent = window12.length
+      ? `Rolling 12 months, ${monthName(window12[0])} to ${monthName(window12[window12.length - 1])}, including the current month. Faulty month: more than ${RED_ABOVE} SLA breaches. ` +
+        `To be terminated: more than ${TERMINATE_ABOVE} faulty months. To be suspended: more than ${SUSPEND_ABOVE}. Otherwise satisfactory.`
       : '';
-    if (!caches.length) { $('yearly').innerHTML = '<div class="empty">No data yet.</div>'; return; }
+    if (!caches.length) { $('rolling').innerHTML = '<div class="empty">No data yet.</div>'; return; }
     const byMonth = Object.fromEntries(months.map((m) => [m.month, m]));
     const rows = caches.map((c) => {
       const flags = window12.map((k) => { const v = byMonth[k] && byMonth[k].caches[c]; return !!(v && v.sla_breaches > RED_ABOVE); });
@@ -245,7 +245,7 @@
       const st = reds > TERMINATE_ABOVE ? ['bad', 'To be terminated'] : reds > SUSPEND_ABOVE ? ['warn', 'To be suspended'] : ['ok', 'Satisfactory'];
       return { c, reds, flags, st };
     }).sort((a, b) => b.reds - a.reds || a.c.localeCompare(b.c));
-    $('yearly').innerHTML = `<table><thead><tr><th>Global Cache</th><th>Faulty months</th><th>Status</th></tr></thead><tbody>${rows.map((r) => `
+    $('rolling').innerHTML = `<table><thead><tr><th>Global Cache</th><th>Faulty months</th><th>Status</th></tr></thead><tbody>${rows.map((r) => `
       <tr><td class="cache">${label(r.c)}</td>
         <td class="when"><b>${r.reds}</b> / 12<span class="redcount" aria-hidden="true">${r.flags.map((f) => `<i class="${f ? 'on' : ''}"></i>`).join('')}</span></td>
         <td><span class="status ${r.st[0]}">${r.st[1]}</span></td></tr>`).join('')}</tbody></table>`;
