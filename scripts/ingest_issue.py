@@ -185,6 +185,24 @@ def show(rec):
     return f"```json\n{json.dumps(rec, ensure_ascii=False, indent=2)}\n```"
 
 
+# ---------- Global Cache SLA trigger ----------
+
+def signal_global_cache(*recs):
+    """Tell the workflow to recompute Global Cache SLA figures when a changed record is a Global Cache
+    exemption starting on or after the 1st of the month six months ago (the recomputed window)."""
+    now = datetime.now(timezone.utc)
+    y, m = divmod(now.year * 12 + now.month - 1 - 6, 12)
+    since = datetime(y, m + 1, 1, tzinfo=timezone.utc)
+    hit = any(r and r.get("service_type") == "Global Cache" and
+              datetime.strptime(r["start"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) >= since
+              for r in recs)
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with open(out, "a", encoding="utf-8") as fh:
+            fh.write(f"global_cache_sla={'true' if hit else 'false'}\n")
+    return hit
+
+
 # ---------- main ----------
 
 def main():
@@ -239,6 +257,7 @@ def main():
         save_all(records)
         write(COMMIT_PATH, f"Add SLA exemption #{issue}")
         write(RESULT_PATH, f"Added to `{year_path(rec['start'][:4])}`:\n\n{show(rec)}")
+        signal_global_cache(rec)
         return 0
 
     # update / delete
@@ -258,6 +277,7 @@ def main():
         save_all(records)
         write(COMMIT_PATH, f"Delete SLA exemption #{target} (issue #{issue})")
         write(RESULT_PATH, f"Deleted exemption #{target} from `{year_path(old['start'][:4])}`. It was:\n\n{show(old)}")
+        signal_global_cache(old)
         return 0
 
     errors, start, end = validate_fields(entry, cfg)
@@ -273,6 +293,7 @@ def main():
     where = (f"moved from `{year_path(old['start'][:4])}` to `{year_path(new['start'][:4])}`" if moved
              else f"in `{year_path(new['start'][:4])}`")
     write(RESULT_PATH, f"Updated exemption #{target} ({where}):\n\n{show(new)}")
+    signal_global_cache(old, new)
     return 0
 
 

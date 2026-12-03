@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Compute monthly SLA breaches per Global Cache.
+
+For each month in the window (the 6 previous full months plus the current month so far):
+  prometheus_breach_hours = count_over_time(METRIC[month]) - sum_over_time(METRIC[month])
+  exempted_hours          = sum of exemption_hours of Global Cache exemptions that START in that month
+  sla_breaches            = max(0, prometheus_breach_hours - exempted_hours)
+
+Full months are queried at the first second of the next month with a range equal to the month's length.
+The current month is queried at "now" with a range from the 1st of the month 00:00 UTC.
+
+Results go to results/global-cache/<YYYY-MM>.json (one file per month). Months outside the window are
+never touched, so closed history stays as it was last computed.
+
+Environment (all optional):
+  PROMETHEUS_URL  default https://globalbroker.meteo.fr/prometheus
+  SLA_METRIC      default wmo_wis2:scgc_cache_sla_met_combined_broad:1h
+  SLA_MONTHS      number of full months before the current one, default 6
+  DATA_DIR        default data
+  RESULTS_DIR     default results/global-cache
+  NOW             override "now" (ISO 8601 UTC, e.g. 2026-12-03T20:00:00Z), for tests
+Standard library only.
+"""
+import glob
+import json
+import os
+import sys
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+
+PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "https://globalbroker.meteo.fr/prometheus").rstrip("/")
+METRIC = os.environ.get("SLA_METRIC", "wmo_wis2:scgc_cache_sla_met_combined_broad:1h")
+MONTHS = int(os.environ.get("SLA_MONTHS", "6"))
+DATA_DIR = os.environ.get("DATA_DIR", "data")
+RESULTS_DIR = os.environ.get("RESULTS_DIR", "results/global-cache")
+SERVICE_TYPE = "Global Cache"
+
+
+def utc(dt_str):
+    return datetime.strptime(dt_str, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+def iso(dt):
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def month_start(year, month):
+    return datetime(year, month, 1, tzinfo=timezone.utc)
+
+
+def add_months(dt, n):
+    y, m = divmod(dt.year * 12 + (dt.month - 1) + n, 12)
+    return month_start(y, m + 1)
+
+
+def get_now():
+    v = os.environ.get("NOW")
+    return utc(v) if v else datetime.now(timezone.utc).replace(microsecond=0)
+
+
+def window_start(now, months=MONTHS):
+    """1st of the month, `months` months before the current one (00:00 UTC)."""
+    return add_months(month_start(now.year, now.month), -months)
+
+
+def periods(now, months=MONTHS):
+    """[(label, start, end, query_time, complete)] oldest first."""
+    out = []
+    current = month_start(now.year, now.month)
+    for i in range(months, 0, -1):
+        s = add_months(current, -i)
+        e = add_months(s, 1)
+        out.append((s.strftime("%Y-%m"), s, e, e, True))
+    out.append((current.strftime("%Y-%m"), current, now, now, False))
+    return out
+
+
+def query(range_seconds, at):
+    q = f"count_over_time({METRIC}[{range_seconds}s]) - sum_over_time({METRIC}[{range_seconds}s])"
+    url = f"{PROMETHEUS_URL}/api/v1/query?" + urllib.parse.urlencode({"query": q, "time": int(at.timestamp())})
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "sla-exemption-action"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        payload = json.load(r)
+    if payload.get("status") != "success":
+        raise RuntimeError(f"Prometheus error: {payload.get('error', payload)}")
+    result = {}
+    for item in payload["data"]["result"]:
+        cache = item["metric"].get("global_cache")
+        if cache:
+            result[cache] = float(item["value"][1])
+    return result, q
+
+
+def load_exemptions():
+    recs = []
+    for path in sorted(glob.glob(os.path.join(DATA_DIR, "*-sla-exemptions.jsonl"))):
+        with open(path, encoding="utf-8") as fh:
+            recs += [json.loads(l) for l in fh if l.strip()]
+    return [r for r in recs if r.get("service_type") == SERVICE_TYPE]
+
+
+def same_as_existing(path, doc):
+    """True when only computed_at differs, so unchanged full months are not rewritten."""
+    if not os.path.exists(path):
+        return False
+    with open(path, encoding="utf-8") as fh:
+        old = json.load(fh)
+    volatile = ("computed_at",)
+    strip = lambda d: {k: v for k, v in d.items() if k not in volatile}
+    return strip(old) == strip(doc)
+
+
+def as_number(x):
+    return int(x) if float(x).is_integer() else round(x, 3)
+
+
+def main():
+    now = get_now()
+    exemptions = load_exemptions()
+    os.makedirs(RESULTS_DIR, exist_ok=True)
+    summary = []
+
+    for label, start, end, at, complete in periods(now):
+        rng = int((end - start).total_seconds())
+        if rng <= 0:
+            continue
+        raw, q = query(rng, at)
+
+        exempt, ids = {}, {}
+        for r in exemptions:
+            s = utc(r["start"])
+            if start <= s < add_months(start, 1):
+                exempt[r["global_service"]] = exempt.get(r["global_service"], 0) + r["exemption_hours"]
+                ids.setdefault(r["global_service"], []).append(r["issue"])
+
+        caches = {}
+        for cache in sorted(set(raw) | set(exempt)):
+            b = raw.get(cache)
+            e = exempt.get(cache, 0)
+            caches[cache] = {
+                "prometheus_breach_hours": None if b is None else as_number(b),
+                "exempted_hours": e,
+                "exemption_ids": sorted(ids.get(cache, [])),
+                "sla_breaches": None if b is None else as_number(max(0.0, b - e)),
+            }
+
+        doc = {
+            "month": label,
+            "complete": complete,
+            "period_start": iso(start),
+            "period_end": iso(end),
+            "computed_at": iso(now),
+            "query": q,
+            "query_time": iso(at),
+            "metric": METRIC,
+            "caches": caches,
+        }
+        path = os.path.join(RESULTS_DIR, f"{label}.json")
+        if not complete or not same_as_existing(path, doc):
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(doc, fh, indent=2, ensure_ascii=False)
+                fh.write("\n")
+        summary.append((label, caches))
+
+    for label, caches in summary:
+        line = ", ".join(f"{c}={v['sla_breaches']}" for c, v in caches.items())
+        print(f"{label}: {line}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

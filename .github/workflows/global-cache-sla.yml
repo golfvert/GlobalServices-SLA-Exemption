@@ -1,0 +1,43 @@
+name: Compute Global Cache monthly SLA breaches
+
+# Runs after a Global Cache exemption in the last 6 months (+ current month) is created, edited or
+# deleted (called from ingest-sla-exemption.yml), or by hand from the Actions tab.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  compute:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: global-cache-sla
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Latest commit, including the exemption the ingestion job just pushed.
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Query Prometheus and compute
+        run: python3 scripts/global_cache_sla.py
+
+      - name: Commit results
+        run: |
+          git add -A results
+          if git diff --cached --quiet; then
+            echo "No change in results."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update Global Cache monthly SLA breaches"
+          branch="${{ github.event.repository.default_branch }}"
+          for i in 1 2 3 4; do
+            git pull --rebase origin "$branch" && git push origin "HEAD:$branch" && exit 0
+            sleep $((i * 5))
+          done
+          echo "Push failed after 4 attempts" >&2
+          exit 1
