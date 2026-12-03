@@ -1,0 +1,95 @@
+{
+  "_comment": "Edit this file to add, rename or retire Global Services. The form and the ingestion workflow both read it. Source: WMO 'WIS 2.0 Global Services' page (last update 28 Oct 2025), checked 3 Dec 2026.",
+  "repository": "golfvert/GlobalServices-SLA-Exemption",
+  "issue_title_prefix": "[SLA Exemption]",
+  "require_collaborator": true,
+  "duration_field": {
+    "label": "Exemption duration (in hours)",
+    "help": "Whole hours of SLA exemption requested.",
+    "min": 0,
+    "max": 8784
+  },
+  "comment_max_length": 2000,
+  "service_types": [
+    {
+      "type": "Global Broker",
+      "services": [
+        {
+          "id": "br-inmet-global-broker",
+          "centre": "INMET (Brazil)"
+        },
+        {
+          "id": "cn-cma-global-broker",
+          "centre": "CMA (China)"
+        },
+        {
+          "id": "fr-meteofrance-global-broker",
+          "centre": "Météo-France (France)"
+        },
+        {
+          "id": "us-noaa-global-broker",
+          "centre": "NOAA NWS (United States)"
+        }
+      ]
+    },
+    {
+      "type": "Global Cache",
+      "services": [
+        {
+          "id": "cn-cma-global-cache",
+          "centre": "CMA (China)"
+        },
+        {
+          "id": "data-metoffice-noaa-global-cache",
+          "centre": "Met Office (UK) and NOAA NWS (US)"
+        },
+        {
+          "id": "de-dwd-global-cache",
+          "centre": "DWD (Germany)"
+        },
+        {
+          "id": "jp-jma-global-cache",
+          "centre": "JMA (Japan)"
+        },
+        {
+          "id": "kr-kma-global-cache",
+          "centre": "KMA (Republic of Korea)"
+        },
+        {
+          "id": "sa-ncm-global-cache",
+          "centre": "NCM (Saudi Arabia)"
+        }
+      ]
+    },
+    {
+      "type": "Global Discovery Catalogue",
+      "services": [
+        {
+          "id": "ca-eccc-msc-global-discovery-catalogue",
+          "centre": "ECCC MSC (Canada)"
+        },
+        {
+          "id": "cn-cma-global-discovery-catalogue",
+          "centre": "CMA (China)"
+        },
+        {
+          "id": "de-dwd-global-discovery-catalogue",
+          "centre": "DWD (Germany)"
+        }
+      ]
+    },
+    {
+      "type": "Global Monitor",
+      "services": [
+        {
+          "id": "cn-cma-global-monitor",
+          "centre": "CMA (China)"
+        },
+        {
+          "id": "ma-marocmeteo-global-monitor",
+          "centre": "DGM Maroc Météo (Morocco)"
+        }
+      ]
+    }
+  ]
+}
