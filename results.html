@@ -245,7 +245,7 @@
       const st = reds > TERMINATE_ABOVE ? ['bad', 'To be terminated'] : reds > SUSPEND_ABOVE ? ['warn', 'To be suspended'] : ['ok', 'Satisfactory'];
       return { c, reds, flags, st };
     }).sort((a, b) => b.reds - a.reds || a.c.localeCompare(b.c));
-    $('yearly').innerHTML = `<table><thead><tr><th>Global Cache</th><th>Red months</th><th>Status</th></tr></thead><tbody>${rows.map((r) => `
+    $('yearly').innerHTML = `<table><thead><tr><th>Global Cache</th><th>Faulty months</th><th>Status</th></tr></thead><tbody>${rows.map((r) => `
       <tr><td class="cache">${label(r.c)}</td>
         <td class="when"><b>${r.reds}</b> / 12<span class="redcount" aria-hidden="true">${r.flags.map((f) => `<i class="${f ? 'on' : ''}"></i>`).join('')}</span></td>
         <td><span class="status ${r.st[0]}">${r.st[1]}</span></td></tr>`).join('')}</tbody></table>`;
