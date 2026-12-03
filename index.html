@@ -4,53 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Global Services SLA Exemption</title>
-<style>
-  :root {
-    --bg: #f6f7f9; --card: #ffffff; --text: #1d2430; --muted: #5b6575;
-    --border: #d5dae1; --accent: #1f5fae; --accent-text: #ffffff;
-    --error: #b42318; --ok: #146c2e; --code: #eef1f5;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #12161c; --card: #1b2029; --text: #e6e9ee; --muted: #9aa4b2;
-      --border: #333b48; --accent: #5b9cf0; --accent-text: #0b1220;
-      --error: #f2867c; --ok: #6fd08c; --code: #232a35;
-    }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 680px; margin: 0 auto; padding: 24px 16px 48px; }
-  h1 { font-size: 1.5rem; margin: 0 0 4px; }
-  p.lead { color: var(--muted); margin: 0 0 24px; }
-  form { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
-  .field { margin-bottom: 18px; }
-  label { display: block; font-weight: 600; margin-bottom: 6px; }
-  .hint { color: var(--muted); font-size: 0.875rem; margin-top: 4px; }
-  select, input, textarea {
-    width: 100%; padding: 9px 10px; font: inherit; color: var(--text);
-    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
-  }
-  textarea { min-height: 110px; resize: vertical; }
-  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  @media (max-width: 520px) { .row { grid-template-columns: 1fr; } }
-  .error { color: var(--error); font-size: 0.875rem; margin-top: 4px; min-height: 1em; }
-  [aria-invalid="true"] { border-color: var(--error); }
-  button { background: var(--accent); color: var(--accent-text); border: 0; border-radius: 6px;
-           padding: 10px 18px; font: inherit; font-weight: 600; cursor: pointer; }
-  button:disabled { opacity: .5; cursor: not-allowed; }
-  #summary { margin-top: 20px; display: none; }
-  #summary pre { background: var(--code); padding: 12px; border-radius: 6px; overflow-x: auto; font-size: .85rem; }
-  .status { margin-top: 14px; }
-  .status.err { color: var(--error); }
-  footer { color: var(--muted); font-size: .85rem; margin-top: 24px; }
-  a { color: var(--accent); }
-</style>
+<link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
 <main>
-  <h1>Global Services SLA Exemption</h1>
-  <p class="lead">Request an SLA exemption for a WIS2 Global Service. Submitting opens a prefilled GitHub issue; an automated check then adds the entry to the data file. All times are UTC.</p>
+  <nav class="top">
+    <a href="index.html" id="nav-new" aria-current="page">New exemption</a>
+    <a href="manage.html">View and edit exemptions</a>
+  </nav>
+
+  <h1 id="heading">Global Services SLA Exemption</h1>
+  <p class="lead" id="lead">Request an SLA exemption for a WIS2 Global Service. Submitting opens a prefilled GitHub issue; an automated check then adds the entry to the data file. All times are UTC.</p>
+
+  <div class="notice" id="notice" hidden></div>
 
   <form id="f" novalidate>
     <div class="field">
@@ -95,25 +61,22 @@
     <pre id="preview"></pre>
   </section>
 
-  <footer>Data: <code>data/sla-exemptions.jsonl</code> · Service list: <code>config/global-services.json</code></footer>
+  <footer>Data: <code>data/&lt;year&gt;-sla-exemptions.jsonl</code> (year of the start date) · Service list: <code>config/global-services.json</code></footer>
 </main>
 
+<script src="assets/common.js"></script>
 <script>
-(() => {
+(async () => {
   const $ = (id) => document.getElementById(id);
-  let cfg = null;
   const serviceIndex = {};
+  const params = new URLSearchParams(location.search);
+  const editId = params.get('edit') ? Number(params.get('edit')) : null;
+  const editYear = params.get('year');
+  let cfg = null, repo = '', original = null;
 
-  // Work out owner/repo: config value wins, else derive from <owner>.github.io/<repo>/
-  function detectRepo() {
-    if (cfg.repository) return cfg.repository;
-    const host = location.hostname;
-    const m = host.match(/^([^.]+)\.github\.io$/i);
-    if (m) {
-      const first = location.pathname.split('/').filter(Boolean)[0];
-      return m[1] + '/' + (first || (m[1] + '.github.io'));
-    }
-    return '';
+  function fail(msg) {
+    $('status').className = 'status err';
+    $('status').textContent = msg;
   }
 
   function fillServices() {
@@ -140,6 +103,7 @@
     const d = new Date(s + 'Z');
     return isNaN(d) ? null : d.toISOString().replace('.000Z', 'Z');
   }
+  const toLocalInput = (iso) => iso.slice(0, 16);
 
   function setErr(id, msg) {
     $(id + '-err').textContent = msg || '';
@@ -179,6 +143,8 @@
     if (!ok) return null;
     return {
       schema_version: 1,
+      action: editId ? 'update' : 'create',
+      ...(editId ? { id: editId } : {}),
       global_service: service,
       service_type: serviceIndex[service],
       start, end,
@@ -187,56 +153,77 @@
     };
   }
 
-  function buildIssueUrl(repo, rec) {
-    const title = `${cfg.issue_title_prefix} ${rec.global_service} ${rec.start.slice(0, 16).replace('T', ' ')}Z`;
-    const body = [
-      'This issue was created by the Global Services SLA Exemption form. Do not edit the JSON block below;',
-      'an automated check will validate it and add it to `data/sla-exemptions.jsonl`.',
-      '',
-      '<!-- wis2-sla-exemption -->',
-      '```json',
-      JSON.stringify(rec, null, 2),
-      '```'
-    ].join('\n');
-    return `https://github.com/${repo}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
-  }
-
   $('comment').addEventListener('input', () => { $('count').textContent = $('comment').value.length; });
 
   $('f').addEventListener('submit', (e) => {
     e.preventDefault();
     const rec = validate();
-    if (!rec) { $('status').className = 'status err'; $('status').textContent = 'Please fix the fields above.'; return; }
-    const repo = detectRepo();
-    if (!repo) {
-      $('status').className = 'status err';
-      $('status').textContent = 'Repository unknown: set "repository" (owner/name) in config/global-services.json.';
-      return;
+    if (!rec) return fail('Please fix the fields above.');
+    if (!repo) return fail('Repository unknown: set "repository" (owner/name) in config/global-services.json.');
+    if (original && ['global_service', 'start', 'end', 'exemption_hours', 'comment'].every((k) => original[k] === rec[k])) {
+      return fail('Nothing has changed.');
     }
     $('status').className = 'status'; $('status').textContent = '';
-    const url = buildIssueUrl(repo, rec);
+    const title = editId
+      ? `${cfg.issue_title_prefix} update #${editId} ${rec.global_service} ${SLA.fmt(rec.start)}`
+      : `${cfg.issue_title_prefix} ${rec.global_service} ${SLA.fmt(rec.start)}`;
+    const intro = editId
+      ? `This issue was created by the Global Services SLA Exemption form to change exemption #${editId}.`
+      : 'This issue was created by the Global Services SLA Exemption form.';
+    const url = SLA.issueUrl(repo, title, rec, intro);
     $('preview').textContent = JSON.stringify(rec, null, 2);
     $('issue-link').href = url;
     $('summary').style.display = 'block';
     window.open(url, '_blank', 'noopener');
   });
 
-  fetch('config/global-services.json', { cache: 'no-cache' })
-    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then((j) => {
-      cfg = j;
-      fillServices();
-      $('value-label').textContent = cfg.duration_field.label;
-      $('value-hint').textContent = cfg.duration_field.help || '';
-      $('value').min = cfg.duration_field.min; $('value').max = cfg.duration_field.max;
-      $('max').textContent = cfg.comment_max_length;
-    })
-    .catch((err) => {
-      $('service').innerHTML = '<option value="">Could not load service list</option>';
-      $('submit').disabled = true;
-      $('status').className = 'status err';
-      $('status').textContent = 'Could not load config/global-services.json (' + err.message + ').';
-    });
+  async function loadForEdit() {
+    $('heading').textContent = `Edit SLA exemption #${editId}`;
+    $('lead').textContent = 'Change the fields and submit. This opens a prefilled GitHub issue; an automated check then updates the entry in the data file. All times are UTC.';
+    $('submit').textContent = 'Review and submit change on GitHub';
+    $('nav-new').removeAttribute('aria-current');
+    const years = editYear ? [Number(editYear)] : await SLA.listYears(repo);
+    for (const y of years) {
+      const rec = (await SLA.loadYear(repo, y)).find((r) => r.issue === editId);
+      if (rec) return rec;
+    }
+    return null;
+  }
+
+  try {
+    cfg = await SLA.loadConfig();
+  } catch (err) {
+    $('service').innerHTML = '<option value="">Could not load service list</option>';
+    $('submit').disabled = true;
+    return fail('Could not load the configuration (' + err.message + ').');
+  }
+  repo = SLA.detectRepo(cfg);
+  fillServices();
+  $('value-label').textContent = cfg.duration_field.label;
+  $('value-hint').textContent = cfg.duration_field.help || '';
+  $('value').min = cfg.duration_field.min; $('value').max = cfg.duration_field.max;
+  $('max').textContent = cfg.comment_max_length;
+
+  if (editId) {
+    $('submit').disabled = true;
+    try {
+      original = await loadForEdit();
+    } catch (err) {
+      return fail('Could not load the exemption (' + err.message + ').');
+    }
+    if (!original) return fail(`Exemption #${editId} was not found. It may have been deleted.`);
+    if (!serviceIndex[original.global_service]) {
+      $('notice').hidden = false;
+      $('notice').textContent = `"${original.global_service}" is no longer in the service list. Choose a current one.`;
+    }
+    $('service').value = original.global_service;
+    $('comment').value = original.comment;
+    $('count').textContent = original.comment.length;
+    $('start').value = toLocalInput(original.start);
+    $('end').value = toLocalInput(original.end);
+    $('value').value = original.exemption_hours;
+    $('submit').disabled = false;
+  }
 })();
 </script>
 </body>
