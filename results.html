@@ -150,9 +150,9 @@
   const label = (c) => `<span class="long">${esc(c)}</span><span class="short" title="${esc(c)}">${esc(c.replace(/-global-cache$/, ''))}</span>`;
   const n = (v) => (v === null || v === undefined) ? '–' : v;
   // Thresholds
-  const RED_ABOVE = 14;        // a month is red when SLA breaches > 14
-  const TERMINATE_ABOVE = 6;   // more than 6 red months in the last 12 -> To be terminated
-  const SUSPEND_ABOVE = 3;     // more than 3 red months in the last 12 -> To be suspended
+  const RED_ABOVE = 14;        // a month is faulty (red) when SLA breaches > 14
+  const TERMINATE_ABOVE = 6;   // more than 6 faulty months in the last 12 -> To be terminated
+  const SUSPEND_ABOVE = 3;     // more than 3 faulty months in the last 12 -> To be suspended
   const stepClass = (v) => v === null || v === undefined ? 'na' : v <= 0 ? 'z' : v > RED_ABOVE ? 'hi' : 'lo';
   const addMonth = (m, k) => { const i = Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1 + k; return `${Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, '0')}`; };
   let window12 = [];
@@ -234,8 +234,8 @@
   function renderYearly() {
     const caches = [...new Set(months.flatMap((m) => Object.keys(m.caches)))].sort();
     $('year-sub').textContent = window12.length
-      ? `${monthName(window12[0])} to ${monthName(window12[window12.length - 1])}. Red month: more than ${RED_ABOVE} SLA breaches. ` +
-        `To be terminated: more than ${TERMINATE_ABOVE} red months. To be suspended: more than ${SUSPEND_ABOVE}. Otherwise satisfactory.`
+      ? `${monthName(window12[0])} to ${monthName(window12[window12.length - 1])}. Faulty month: more than ${RED_ABOVE} SLA breaches. ` +
+        `To be terminated: more than ${TERMINATE_ABOVE} faulty months. To be suspended: more than ${SUSPEND_ABOVE}. Otherwise satisfactory.`
       : '';
     if (!caches.length) { $('yearly').innerHTML = '<div class="empty">No data yet.</div>'; return; }
     const byMonth = Object.fromEntries(months.map((m) => [m.month, m]));
