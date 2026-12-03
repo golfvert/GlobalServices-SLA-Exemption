@@ -118,7 +118,13 @@ Every run also rebuilds, in `results/global-cache/`:
 
 `python3 scripts/global_cache_sla.py --export-only` rebuilds them without querying Prometheus.
 
-**Results page:** `results.html` shows each month's status (complete or in progress), the Prometheus query time, totals, a per-cache table, and an overview of all months.
+**Results page:** `results.html` shows:
+
+- **Month view:** status (complete or in progress), Prometheus query time, and per cache the breached hours, exempted hours and SLA breaches. Numbers are never added up across caches.
+- **Overview, last 12 months:** SLA breaches per cache and month. Red above 14, light blue from 1 to 14, grey at 0, "·" when there is no data.
+- **Yearly view, last 12 months:** number of red months per cache and its status: *To be terminated* (more than 6 red months), *To be suspended* (more than 3), otherwise *Satisfactory*. The current month counts as soon as it is above 14; months without data count as not red.
+
+The thresholds are constants at the top of the script in `results.html` (`RED_ABOVE`, `TERMINATE_ABOVE`, `SUSPEND_ABOVE`).
 
 **Grafana** (Infinity data source plugin, `yesoreyeram-infinity-datasource`):
 
