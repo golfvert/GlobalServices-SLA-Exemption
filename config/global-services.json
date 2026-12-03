@@ -48,10 +48,6 @@
           "centre": "DWD (Germany)"
         },
         {
-          "id": "fr-meteofrance-global-cache",
-          "centre": "Météo-France (France)"
-        },
-        {
           "id": "jp-jma-global-cache",
           "centre": "JMA (Japan)"
         },
