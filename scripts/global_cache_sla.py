@@ -9,7 +9,10 @@ For each month in the window (the 6 previous full months plus the current month 
 Full months are queried at the first second of the next month with a range equal to the month's length.
 The current month is queried at "now" with a range from the 1st of the month 00:00 UTC.
 
-Results go to results/global-cache/<YYYY-MM>.json (one file per month). Months outside the window are
+Results go to results/global-cache/<YYYY-MM>.json (one file per month), and every run also rebuilds
+results/global-cache/sla.json and sla.csv (one row per month and cache, for Grafana) and index.json
+(every month, for the results page).
+Run with --export-only to rebuild those two files without querying Prometheus. Months outside the window are
 never touched, so closed history stays as it was last computed.
 
 Environment (all optional):
@@ -24,6 +27,7 @@ Environment (all optional):
 Standard library only.
 """
 import base64
+import csv
 import glob
 import json
 import os
@@ -174,8 +178,54 @@ def main():
     for label, caches in summary:
         line = ", ".join(f"{c}={v['sla_breaches']}" for c, v in caches.items())
         print(f"{label}: {line}")
+    export_flat()
     return 0
 
 
+# ---------- flat export for Grafana (Infinity data source) and the results page ----------
+
+EXPORT_FIELDS = ["month", "month_start", "global_cache", "prometheus_breach_hours", "exempted_hours",
+                 "sla_breaches", "complete", "query_time"]
+
+
+def export_flat():
+    """Write sla.json, sla.csv (one row per month and Global Cache) and index.json (all months) in RESULTS_DIR."""
+    rows, months = [], []
+    for path in sorted(glob.glob(os.path.join(RESULTS_DIR, "[0-9][0-9][0-9][0-9]-[0-9][0-9].json"))):
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        months.append({k: doc.get(k) for k in ("month", "complete", "period_start", "period_end", "query_time")} |
+                      {"caches": {c: {k: v[k] for k in ("prometheus_breach_hours", "exempted_hours", "sla_breaches")}
+                                  for c, v in sorted(doc["caches"].items())}})
+        for cache, v in sorted(doc["caches"].items()):
+            rows.append({
+                "month": doc["month"],
+                "month_start": doc["period_start"],
+                "global_cache": cache,
+                "prometheus_breach_hours": v["prometheus_breach_hours"],
+                "exempted_hours": v["exempted_hours"],
+                "sla_breaches": v["sla_breaches"],
+                "complete": doc["complete"],
+                "query_time": doc.get("query_time"),
+            })
+    with open(os.path.join(RESULTS_DIR, "sla.json"), "w", encoding="utf-8") as fh:
+        json.dump(rows, fh, indent=1, ensure_ascii=False)
+        fh.write("\n")
+    with open(os.path.join(RESULTS_DIR, "sla.csv"), "w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=EXPORT_FIELDS, lineterminator="\n")
+        w.writeheader()
+        for r in rows:
+            w.writerow({k: ("" if r[k] is None else str(r[k]).lower() if isinstance(r[k], bool) else r[k])
+                        for k in EXPORT_FIELDS})
+    # Every month, including months Prometheus returned nothing for, for the results page.
+    with open(os.path.join(RESULTS_DIR, "index.json"), "w", encoding="utf-8") as fh:
+        json.dump({"months": months}, fh, indent=1, ensure_ascii=False)
+        fh.write("\n")
+    print(f"Exported {len(rows)} rows to {RESULTS_DIR}/sla.json and sla.csv, {len(months)} months to index.json")
+
+
 if __name__ == "__main__":
+    if "--export-only" in sys.argv:
+        export_flat()
+        sys.exit(0)
     sys.exit(main())

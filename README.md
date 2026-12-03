@@ -4,6 +4,7 @@ Two pages on GitHub Pages for recording SLA exemptions for WIS2 Global Services.
 
 - `index.html`: the form to add an exemption (also used to edit one).
 - `manage.html`: the list of exemptions for a year, with a pen icon to edit and a bin icon to delete each entry.
+- `results.html`: monthly Global Cache SLA breaches.
 
 ## How it works
 
@@ -21,6 +22,7 @@ The issue trail doubles as an audit log: who added, changed or deleted what, and
 |---|---|
 | `index.html` | Add or edit form (plain HTML/JS, no build step) |
 | `manage.html` | List, edit and delete page |
+| `results.html` | Monthly Global Cache SLA results page |
 | `assets/` | Shared script and stylesheet |
 | `config/global-services.json` | List of Global Services and form settings. Edit this to add or retire a service |
 | `data/<year>-sla-exemptions.jsonl` | The data: one JSON object per line, in the file of the year the exemption **started** |
@@ -103,3 +105,33 @@ sla_breaches = max(0, prometheus_breach_hours - exempted_hours)
 ```
 
 `complete` is `false` for the current month. A full month's file is only rewritten when its numbers change.
+
+### Results page and Grafana
+
+Every run also rebuilds, in `results/global-cache/`:
+
+| File | Use |
+|---|---|
+| `sla.json` | Grafana: one row per month and Global Cache (`month`, `month_start`, `global_cache`, `prometheus_breach_hours`, `exempted_hours`, `sla_breaches`, `complete`, `query_time`) |
+| `sla.csv` | Same rows as CSV, for spreadsheets or Grafana |
+| `index.json` | Every month, including months Prometheus returned no data for. Read by `results.html` |
+
+`python3 scripts/global_cache_sla.py --export-only` rebuilds them without querying Prometheus.
+
+**Results page:** `results.html` shows:
+
+- **Month view:** status (complete or in progress), Prometheus query time, and per cache the breached hours, exempted hours and SLA breaches. Numbers are never added up across caches.
+- **Overview, last 12 months:** SLA breaches per cache and month. Red above 14, light blue from 1 to 14, grey at 0, "·" when there is no data.
+- **Yearly view, last 12 months:** number of red months per cache and its status: *To be terminated* (more than 6 red months), *To be suspended* (more than 3), otherwise *Satisfactory*. The current month counts as soon as it is above 14; months without data count as not red.
+
+The thresholds are constants at the top of the script in `results.html` (`RED_ABOVE`, `TERMINATE_ABOVE`, `SUSPEND_ABOVE`).
+
+**Grafana** (Infinity data source plugin, `yesoreyeram-infinity-datasource`):
+
+1. Add an Infinity data source (no authentication needed: the file is public on GitHub Pages).
+2. In a panel query: *Type* `JSON`, *Parser* `Backend`, *Source* `URL`, *Method* `GET`,
+   *URL* `https://golfvert.github.io/GlobalServices-SLA-Exemption/results/global-cache/sla.json`.
+3. Columns: `month_start` as *Timestamp*, `global_cache` as *String*, `sla_breaches`, `prometheus_breach_hours` and `exempted_hours` as *Number*, `complete` as *Boolean*.
+4. Monthly bar chart per cache: panel *Bar chart* (or *Time series* with bars), then the transformation *Grouping to matrix* with *Column* `global_cache`, *Row* `month_start`, *Cell value* `sla_breaches`. For a table, use *Table* with no transformation.
+
+The Pages copy is refreshed about a minute after each run.

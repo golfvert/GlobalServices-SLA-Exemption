@@ -1,0 +1,72 @@
+[
+ {
+  "month": "2026-12",
+  "month_start": "2026-12-01T00:00:00Z",
+  "global_cache": "cn-cma-global-cache",
+  "prometheus_breach_hours": 2,
+  "exempted_hours": 0,
+  "sla_breaches": 2,
+  "complete": false,
+  "query_time": "2026-12-03T21:57:04Z"
+ },
+ {
+  "month": "2026-12",
+  "month_start": "2026-12-01T00:00:00Z",
+  "global_cache": "data-metoffice-noaa-global-cache",
+  "prometheus_breach_hours": 0,
+  "exempted_hours": 0,
+  "sla_breaches": 0,
+  "complete": false,
+  "query_time": "2026-12-03T21:57:04Z"
+ },
+ {
+  "month": "2026-12",
+  "month_start": "2026-12-01T00:00:00Z",
+  "global_cache": "de-dwd-global-cache",
+  "prometheus_breach_hours": 0,
+  "exempted_hours": 0,
+  "sla_breaches": 0,
+  "complete": false,
+  "query_time": "2026-12-03T21:57:04Z"
+ },
+ {
+  "month": "2026-12",
+  "month_start": "2026-12-01T00:00:00Z",
+  "global_cache": "fr-meteofrance-global-cache",
+  "prometheus_breach_hours": 0,
+  "exempted_hours": 0,
+  "sla_breaches": 0,
+  "complete": false,
+  "query_time": "2026-12-03T21:57:04Z"
+ },
+ {
+  "month": "2026-12",
+  "month_start": "2026-12-01T00:00:00Z",
+  "global_cache": "jp-jma-global-cache",
+  "prometheus_breach_hours": 0,
+  "exempted_hours": 0,
+  "sla_breaches": 0,
+  "complete": false,
+  "query_time": "2026-12-03T21:57:04Z"
+ },
+ {
+  "month": "2026-12",
+  "month_start": "2026-12-01T00:00:00Z",
+  "global_cache": "kr-kma-global-cache",
+  "prometheus_breach_hours": 0,
+  "exempted_hours": 0,
+  "sla_breaches": 0,
+  "complete": false,
+  "query_time": "2026-12-03T21:57:04Z"
+ },
+ {
+  "month": "2026-12",
+  "month_start": "2026-12-01T00:00:00Z",
+  "global_cache": "sa-ncm-global-cache",
+  "prometheus_breach_hours": 4,
+  "exempted_hours": 0,
+  "sla_breaches": 4,
+  "complete": false,
+  "query_time": "2026-12-03T21:57:04Z"
+ }
+]
