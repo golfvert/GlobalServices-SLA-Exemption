@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global Cache SLA Results</title>
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  :root {
+    --seq-1: #cce3fd; --seq-2: #9dc8f7; --seq-3: #519ced; --seq-4: #2370cd; --seq-5: #0f4a96;
+    --zero: #eef1f5; --zero-text: #8a94a3; --chip: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --seq-1: #1b3a5e; --seq-2: #1757ac; --seq-3: #257de0; --seq-4: #519ced; --seq-5: #9dc8f7;
+      --zero: #232a35; --zero-text: #6b7585; --chip: #1b2029;
+    }
+  }
+  main { max-width: 1040px; }
+  .months { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 20px; }
+  .months button {
+    background: var(--chip); color: var(--text); border: 1px solid var(--border);
+    padding: 6px 12px; border-radius: 999px; font-weight: 500; font-size: .9rem;
+  }
+  .months button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .months button .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; margin-left: 6px; vertical-align: middle; }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+  .month-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin-bottom: 4px; }
+  .month-head h2 { margin: 0; font-size: 1.35rem; }
+  .badge { font-size: .8rem; font-weight: 600; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+  .badge.live::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 1px; }
+  .meta { color: var(--muted); font-size: .9rem; margin-bottom: 18px; }
+  .meta code { font-size: .85rem; }
+
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  @media (max-width: 720px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+  .tile { background: var(--bg); border-radius: 10px; padding: 12px 14px; }
+  .tile .v { font-size: 1.7rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .tile .l { color: var(--muted); font-size: .85rem; }
+
+  .table-wrap { position: relative; overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: .82rem; white-space: nowrap; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.cache { white-space: nowrap; font-weight: 500; }
+  tr:last-child td { border-bottom: 0; }
+  .muted { color: var(--zero-text); }
+  .bar-cell { width: 34%; min-width: 120px; }
+  .bar { display: flex; align-items: center; gap: 8px; }
+  .bar span.track { flex: 1; height: 8px; background: var(--zero); border-radius: 4px; overflow: hidden; }
+  .bar span.fill { display: block; height: 100%; background: var(--seq-4); border-radius: 0 4px 4px 0; }
+  .bar b { min-width: 2.5ch; text-align: right; font-variant-numeric: tabular-nums; }
+  .short { display: none; }
+  @media (max-width: 600px) {
+    td.cache, .heat th.row { position: sticky; left: 0; z-index: 1; background: var(--card); }
+    td.cache { min-width: 0; white-space: normal; }
+    .card { padding: 14px; }
+    .long { display: none; }
+    .short { display: inline; }
+    th, td { padding: 8px 6px; }
+    .bar span.track { display: none; }
+    .bar-cell { width: auto; min-width: 0; }
+  }
+  .empty { padding: 28px 8px; text-align: center; color: var(--muted); }
+
+  h3 { margin: 0 0 4px; font-size: 1.05rem; }
+  .sub { color: var(--muted); font-size: .88rem; margin-bottom: 14px; }
+  .heat { width: auto; border-collapse: separate; border-spacing: 2px; font-size: .85rem; }
+  .heat th { font-weight: 600; text-align: center; padding: 4px 6px; border: 0; }
+  .heat th.row { text-align: left; white-space: nowrap; font-weight: 500; color: var(--text); padding-right: 10px; }
+  .heat th.col { cursor: pointer; border-radius: 6px; }
+  .heat th.col.sel { color: var(--accent); }
+  .heat td { width: 56px; min-width: 44px; height: 34px; text-align: center; border: 0; border-radius: 4px;
+             font-variant-numeric: tabular-nums; font-weight: 600; cursor: pointer; position: relative; }
+  .heat td.z { background: var(--zero); color: var(--zero-text); font-weight: 500; }
+  .heat td.na { background: transparent; color: var(--zero-text); font-weight: 400; }
+  .heat td.s1 { background: var(--seq-1); color: #0e3d7e; }
+  .heat td.s2 { background: var(--seq-2); color: #0e3d7e; }
+  .heat td.s3 { background: var(--seq-3); color: #fff; }
+  .heat td.s4 { background: var(--seq-4); color: #fff; }
+  .heat td.s5 { background: var(--seq-5); color: #fff; }
+  @media (prefers-color-scheme: dark) {
+    .heat td.s1, .heat td.s2, .heat td.s3 { color: #fff; }
+    .heat td.s4, .heat td.s5 { color: #0b1220; }
+  }
+  .heat td.selcol { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 12px; color: var(--muted); font-size: .82rem; }
+  .legend i { display: inline-block; width: 16px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
+  #tip { position: fixed; pointer-events: none; z-index: 10; background: var(--text); color: var(--bg);
+         font-size: .8rem; padding: 6px 9px; border-radius: 6px; line-height: 1.35; display: none; max-width: 260px; }
+  .downloads a { margin-right: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <nav class="top">
+    <a href="index.html">New exemption</a>
+    <a href="manage.html">View and edit exemptions</a>
+    <a href="results.html" aria-current="page">SLA results</a>
+  </nav>
+
+  <h1>Global Cache SLA breaches</h1>
+  <p class="lead">Monthly SLA breaches per Global Cache: hours where the SLA was not met according to Prometheus, minus the exempted hours. All times are UTC.</p>
+
+  <div class="notice" id="notice" hidden></div>
+
+  <div class="months" id="months" role="group" aria-label="Month"></div>
+
+  <section class="card" id="detail" aria-live="polite">
+    <div class="empty">Loading…</div>
+  </section>
+
+  <section class="card">
+    <h3>Overview</h3>
+    <div class="sub">SLA breaches by month. Select a month to see its details.</div>
+    <div class="table-wrap" id="heat"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <footer class="downloads">
+    For Grafana and spreadsheets:
+    <a href="results/global-cache/sla.json">sla.json</a>
+    <a href="results/global-cache/sla.csv">sla.csv</a>
+  </footer>
+</main>
+<div id="tip" role="tooltip"></div>
+
+<script src="assets/common.js"></script>
+<script>
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const monthName = (m) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+  const shortMonth = (m) => `${MONTHS[Number(m.slice(5, 7)) - 1].slice(0, 3)} ${m.slice(2, 4)}`;
+  const fmtTime = (iso) => iso ? iso.slice(0, 16).replace('T', ' ') + ' UTC' : '';
+  const label = (c) => `<span class="long">${esc(c)}</span><span class="short" title="${esc(c)}">${esc(c.replace(/-global-cache$/, ''))}</span>`;
+  const n = (v) => (v === null || v === undefined) ? '–' : v;
+  const STEPS = [[1, 1, 's1'], [2, 3, 's2'], [4, 7, 's3'], [8, 15, 's4'], [16, Infinity, 's5']];
+  const stepClass = (v) => v === null || v === undefined ? 'na' : v <= 0 ? 'z' : STEPS.find(([a, b]) => v >= a && v <= b)[2];
+
+  let months = [], selected = null;
+
+  function notice(msg) { $('notice').hidden = !msg; $('notice').className = 'notice err'; $('notice').textContent = msg || ''; }
+
+  function select(m) {
+    selected = m;
+    try { history.replaceState(null, '', '#' + m); } catch (e) {}
+    renderChips(); renderDetail(); renderHeat();
+  }
+
+  function renderChips() {
+    $('months').innerHTML = months.map((m) =>
+      `<button type="button" data-m="${m.month}" aria-pressed="${m.month === selected}" title="${m.complete ? 'Complete month' : 'Month in progress'}">${shortMonth(m.month)}${m.complete ? '' : '<span class="dot" aria-hidden="true"></span>'}</button>`
+    ).join('');
+  }
+  $('months').addEventListener('click', (e) => { const b = e.target.closest('button[data-m]'); if (b) select(b.dataset.m); });
+
+  function renderDetail() {
+    const m = months.find((x) => x.month === selected);
+    if (!m) { $('detail').innerHTML = '<div class="empty">No results yet.</div>'; return; }
+    const rows = Object.entries(m.caches).map(([cache, v]) => ({ cache, ...v }))
+      .sort((a, b) => (b.sla_breaches ?? -1) - (a.sla_breaches ?? -1) || a.cache.localeCompare(b.cache));
+    const sum = (k) => rows.reduce((s, r) => s + (r[k] || 0), 0);
+    const hit = rows.filter((r) => r.sla_breaches > 0).length;
+    const max = Math.max(1, ...rows.map((r) => r.sla_breaches || 0));
+    const head = `
+      <div class="month-head">
+        <h2>${monthName(m.month)}</h2>
+        <span class="badge ${m.complete ? '' : 'live'}">${m.complete ? 'Complete' : 'In progress'}</span>
+      </div>
+      <div class="meta">Prometheus queried at <strong>${esc(fmtTime(m.query_time))}</strong>
+        · period ${esc(fmtTime(m.period_start))} to ${esc(fmtTime(m.period_end))}</div>`;
+    if (!rows.length) {
+      $('detail').innerHTML = head + '<div class="empty">Prometheus returned no data for this month.</div>';
+      return;
+    }
+    $('detail').innerHTML = head + `
+      <div class="tiles">
+        <div class="tile"><div class="v">${sum('sla_breaches')}</div><div class="l">SLA breaches</div></div>
+        <div class="tile"><div class="v">${hit}<span class="muted" style="font-size:1rem;font-weight:500"> / ${rows.length}</span></div><div class="l">caches with breaches</div></div>
+        <div class="tile"><div class="v">${sum('prometheus_breach_hours')}</div><div class="l">Prometheus breach hours</div></div>
+        <div class="tile"><div class="v">${sum('exempted_hours')}</div><div class="l">exempted hours</div></div>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Global Cache</th><th class="num"><span class="long">Prometheus breach hours</span><span class="short">Prom. h</span></th><th class="num"><span class="long">Exempted hours</span><span class="short">Exempt h</span></th><th><span class="long">SLA breaches</span><span class="short">Breaches</span></th></tr></thead>
+        <tbody>${rows.map((r) => `
+          <tr>
+            <td class="cache">${label(r.cache)}</td>
+            <td class="num ${r.prometheus_breach_hours ? '' : 'muted'}">${n(r.prometheus_breach_hours)}</td>
+            <td class="num ${r.exempted_hours ? '' : 'muted'}">${n(r.exempted_hours)}</td>
+            <td class="bar-cell"><div class="bar">
+              <b class="${r.sla_breaches ? '' : 'muted'}">${n(r.sla_breaches)}</b>
+              <span class="track"><span class="fill" style="width:${Math.round(100 * (r.sla_breaches || 0) / max)}%"></span></span>
+            </div></td>
+          </tr>`).join('')}
+        </tbody>
+      </table></div>`;
+  }
+
+  function renderHeat() {
+    const caches = [...new Set(months.flatMap((m) => Object.keys(m.caches)))].sort();
+    if (!caches.length) { $('heat').innerHTML = '<div class="empty">No data yet.</div>'; $('legend').innerHTML = ''; return; }
+    const cols = months.map((m) => `<th class="col ${m.month === selected ? 'sel' : ''}" data-m="${m.month}" scope="col">${shortMonth(m.month)}${m.complete ? '' : '*'}</th>`).join('');
+    const body = caches.map((c) => `<tr><th class="row" scope="row">${label(c)}</th>${months.map((m) => {
+      const v = m.caches[c];
+      const val = v ? v.sla_breaches : null;
+      return `<td class="${stepClass(val)} ${m.month === selected ? 'selcol' : ''}" data-m="${m.month}" data-c="${esc(c)}">${val === null ? '·' : val}</td>`;
+    }).join('')}</tr>`).join('');
+    $('heat').innerHTML = `<table class="heat"><thead><tr><th></th>${cols}</tr></thead><tbody>${body}</tbody></table>`;
+    $('legend').innerHTML = '<span>SLA breaches:</span>' +
+      '<span><i style="background:var(--zero)"></i>0</span>' +
+      STEPS.map(([a, b, cls]) => `<span><i style="background:var(--seq-${cls.slice(1)})"></i>${b === Infinity ? a + '+' : a === b ? a : a + '–' + b}</span>`).join('') +
+      '<span>· no data</span><span>* month in progress</span>';
+  }
+
+  $('heat').addEventListener('click', (e) => { const t = e.target.closest('[data-m]'); if (t) select(t.dataset.m); });
+  $('heat').addEventListener('mousemove', (e) => {
+    const td = e.target.closest('td[data-c]');
+    const tip = $('tip');
+    if (!td) { tip.style.display = 'none'; return; }
+    const m = months.find((x) => x.month === td.dataset.m);
+    const v = m.caches[td.dataset.c];
+    tip.innerHTML = `<strong>${esc(td.dataset.c)}</strong><br>${monthName(m.month)}${m.complete ? '' : ' (in progress)'}<br>` +
+      (v ? `SLA breaches: <strong>${n(v.sla_breaches)}</strong><br>Prometheus: ${n(v.prometheus_breach_hours)} h · exempted: ${n(v.exempted_hours)} h` : 'No data');
+    tip.style.display = 'block';
+    const x = Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+    tip.style.left = x + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+  });
+  $('heat').addEventListener('mouseleave', () => { $('tip').style.display = 'none'; });
+
+  try {
+    const cfg = await SLA.loadConfig();
+    const repo = SLA.detectRepo(cfg);
+    const idx = await SLA.readJson(repo, 'results/global-cache/index.json');
+    months = (idx && idx.months) || [];
+  } catch (err) {
+    notice('Could not load the results (' + err.message + ').');
+  }
+  months.sort((a, b) => a.month.localeCompare(b.month));
+  const wanted = location.hash.slice(1);
+  const fallback = [...months].reverse().find((m) => Object.keys(m.caches).length) || months[months.length - 1];
+  select(months.some((m) => m.month === wanted) ? wanted : fallback ? fallback.month : null);
+})();
+</script>
+</body>
+</html>

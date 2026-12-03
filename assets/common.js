@@ -66,5 +66,10 @@ window.SLA = (() => {
 
   const fmt = (iso) => iso ? iso.slice(0, 16).replace('T', ' ') + 'Z' : '';
 
-  return { fileForYear, loadConfig, detectRepo, listYears, loadYear, issueUrl, fmt };
+  async function readJson(repo, path) {
+    const text = await readRepoFile(repo, path);
+    return text ? JSON.parse(text) : null;
+  }
+
+  return { fileForYear, loadConfig, detectRepo, listYears, loadYear, issueUrl, fmt, readJson };
 })();
