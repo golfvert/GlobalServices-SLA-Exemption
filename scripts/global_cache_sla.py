@@ -40,6 +40,7 @@ PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "https://globalbroker.meteo.fr
 METRIC = os.environ.get("SLA_METRIC", "wmo_wis2:scgc_cache_sla_met_combined_broad:1h")
 MONTHS = int(os.environ.get("SLA_MONTHS", "6"))
 DATA_DIR = os.environ.get("DATA_DIR", "data")
+CONFIG_PATH = os.environ.get("CONFIG_PATH", "config/global-services.json")
 RESULTS_DIR = os.environ.get("RESULTS_DIR", "results/global-cache")
 SERVICE_TYPE = "Global Cache"
 
@@ -127,9 +128,18 @@ def as_number(x):
     return int(x) if float(x).is_integer() else round(x, 3)
 
 
+def configured_caches():
+    """Global Cache ids listed in the service list. Only these are reported; anything else
+    Prometheus returns (e.g. a retired cache) is ignored."""
+    with open(CONFIG_PATH, encoding="utf-8") as fh:
+        cfg = json.load(fh)
+    return {s["id"] for g in cfg["service_types"] if g["type"] == SERVICE_TYPE for s in g["services"]}
+
+
 def main():
     now = get_now()
-    exemptions = load_exemptions()
+    allowed = configured_caches()
+    exemptions = [r for r in load_exemptions() if r["global_service"] in allowed]
     os.makedirs(RESULTS_DIR, exist_ok=True)
     summary = []
 
@@ -138,6 +148,7 @@ def main():
         if rng <= 0:
             continue
         raw, q = query(rng, at)
+        raw = {c: v for c, v in raw.items() if c in allowed}
 
         exempt, ids = {}, {}
         for r in exemptions:
@@ -191,9 +202,11 @@ EXPORT_FIELDS = ["month", "month_start", "global_cache", "prometheus_breach_hour
 def export_flat():
     """Write sla.json, sla.csv (one row per month and Global Cache) and index.json (all months) in RESULTS_DIR."""
     rows, months = [], []
+    allowed = configured_caches()
     for path in sorted(glob.glob(os.path.join(RESULTS_DIR, "[0-9][0-9][0-9][0-9]-[0-9][0-9].json"))):
         with open(path, encoding="utf-8") as fh:
             doc = json.load(fh)
+        doc["caches"] = {c: v for c, v in doc["caches"].items() if c in allowed}
         months.append({k: doc.get(k) for k in ("month", "complete", "period_start", "period_end", "query_time")} |
                       {"caches": {c: {k: v[k] for k in ("prometheus_breach_hours", "exempted_hours", "sla_breaches")}
                                   for c, v in sorted(doc["caches"].items())}})

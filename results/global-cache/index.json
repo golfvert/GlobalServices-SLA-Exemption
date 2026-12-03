@@ -70,11 +70,6 @@
      "exempted_hours": 0,
      "sla_breaches": 0
     },
-    "fr-meteofrance-global-cache": {
-     "prometheus_breach_hours": 0,
-     "exempted_hours": 0,
-     "sla_breaches": 0
-    },
     "jp-jma-global-cache": {
      "prometheus_breach_hours": 0,
      "exempted_hours": 0,
