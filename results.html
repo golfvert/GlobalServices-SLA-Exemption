@@ -96,6 +96,13 @@
   #tip { position: fixed; pointer-events: none; z-index: 10; background: var(--text); color: var(--bg);
          font-size: .8rem; padding: 6px 9px; border-radius: 6px; line-height: 1.35; display: none; max-width: 260px; }
   .downloads a { margin-right: 14px; }
+  .refresh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: -8px 0 18px; font-size: .9rem; }
+  .refresh .muted-text { color: var(--muted); }
+  .refresh button.secondary { background: var(--card); color: var(--accent); border: 1px solid var(--border); padding: 7px 14px; font-size: .9rem; }
+  .refresh button:disabled { opacity: .6; }
+  #refresh-status { color: var(--muted); }
+  #refresh-status.ok { color: var(--ok); }
+  #refresh-status.err { color: var(--error); }
 </style>
 </head>
 <body>
@@ -110,6 +117,12 @@
   <p class="lead">Monthly SLA breaches per Global Cache: hours where the SLA was not met according to Prometheus, minus the exempted hours. All times are UTC.</p>
 
   <div class="notice" id="notice" hidden></div>
+
+  <div class="refresh">
+    <span id="last-refresh" class="muted-text">Last refresh: …</span>
+    <button type="button" id="refresh-btn" class="secondary">Refresh from Prometheus</button>
+    <span id="refresh-status" role="status"></span>
+  </div>
 
   <div class="months" id="months" role="group" aria-label="Month"></div>
 
@@ -266,19 +279,57 @@
   });
   $('heat').addEventListener('mouseleave', () => { $('tip').style.display = 'none'; });
 
+  let repo = '';
+  const latestQuery = () => months.reduce((a, m) => (m.query_time && m.query_time > a ? m.query_time : a), '');
+
+  async function loadMonths() {
+    const idx = await SLA.readJson(repo, 'results/global-cache/index.json');
+    months = ((idx && idx.months) || []).sort((a, b) => a.month.localeCompare(b.month));
+    const now = new Date();
+    const thisMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+    const last = months.length && months[months.length - 1].month > thisMonth ? months[months.length - 1].month : thisMonth;
+    window12 = Array.from({ length: 12 }, (_, i) => addMonth(last, i - 11));
+    const lq = latestQuery();
+    $('last-refresh').innerHTML = lq ? `Last refresh: <strong>${esc(fmtTime(lq))}</strong>` : 'Last refresh: never';
+  }
+
+  // Refresh: the page cannot query Prometheus itself (the password must stay secret), so it opens
+  // the workflow on GitHub, where a collaborator presses "Run workflow". The page then watches the
+  // results file and redraws as soon as a newer query time appears.
+  let polling = null;
+  function status(msg, cls) { $('refresh-status').className = cls || ''; $('refresh-status').innerHTML = msg; }
+  $('refresh-btn').addEventListener('click', () => {
+    if (!repo) return status('Repository unknown: set "repository" in config/global-services.json.', 'err');
+    const before = latestQuery();
+    const url = `https://github.com/${repo}/actions/workflows/global-cache-sla.yml`;
+    window.open(url, '_blank', 'noopener');
+    status(`On the GitHub tab, press <strong>Run workflow</strong>, then the green <strong>Run workflow</strong> button. This page updates by itself, usually within a minute. <a href="${url}" target="_blank" rel="noopener">Open GitHub again</a>`);
+    $('refresh-btn').disabled = true;
+    clearInterval(polling);
+    const started = Date.now();
+    polling = setInterval(async () => {
+      try {
+        const keep = selected;
+        await loadMonths();
+        if (latestQuery() > before) {
+          clearInterval(polling); $('refresh-btn').disabled = false;
+          select(months.some((m) => m.month === keep) ? keep : months[months.length - 1].month);
+          status('Updated.', 'ok');
+        } else if (Date.now() - started > 10 * 60 * 1000) {
+          clearInterval(polling); $('refresh-btn').disabled = false;
+          status(`No new results after 10 minutes. Check the run on <a href="https://github.com/${repo}/actions" target="_blank" rel="noopener">GitHub Actions</a>.`, 'err');
+        }
+      } catch (e) { /* try again on the next tick */ }
+    }, 15000);
+  });
+
   try {
     const cfg = await SLA.loadConfig();
-    const repo = SLA.detectRepo(cfg);
-    const idx = await SLA.readJson(repo, 'results/global-cache/index.json');
-    months = (idx && idx.months) || [];
+    repo = SLA.detectRepo(cfg);
+    await loadMonths();
   } catch (err) {
     notice('Could not load the results (' + err.message + ').');
   }
-  months.sort((a, b) => a.month.localeCompare(b.month));
-  const now = new Date();
-  const thisMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-  const last = months.length && months[months.length - 1].month > thisMonth ? months[months.length - 1].month : thisMonth;
-  window12 = Array.from({ length: 12 }, (_, i) => addMonth(last, i - 11));
   const wanted = location.hash.slice(1);
   const fallback = [...months].reverse().find((m) => Object.keys(m.caches).length) || months[months.length - 1];
   select(months.some((m) => m.month === wanted) ? wanted : fallback ? fallback.month : null);

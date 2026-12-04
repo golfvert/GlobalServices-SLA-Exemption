@@ -125,6 +125,8 @@ Every run also rebuilds, in `results/global-cache/`:
 - **Overview, last 12 months:** SLA breaches per cache and month. Red above 14, light blue from 1 to 14, grey at 0, "·" when there is no data.
 - **Last 12 months** (rolling, not a calendar year): number of faulty months (red cells) per cache and its status: *To be terminated* (more than 6 faulty months), *To be suspended* (more than 3), otherwise *Satisfactory*. The current month counts as soon as it is above 14; months without data do not count as faulty.
 
+**Refresh button:** *Refresh from Prometheus* opens the workflow on GitHub; press *Run workflow* there (collaborators only). The page checks for new results every 15 seconds and redraws itself when they arrive. The page cannot query Prometheus directly, because the password must stay in the repository secrets.
+
 The thresholds are constants at the top of the script in `results.html` (`RED_ABOVE`, `TERMINATE_ABOVE`, `SUSPEND_ABOVE`).
 
 **Grafana** (Infinity data source plugin, `yesoreyeram-infinity-datasource`):
