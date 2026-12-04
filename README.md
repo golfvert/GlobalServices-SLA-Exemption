@@ -89,7 +89,7 @@ sla_breaches = max(0, prometheus_breach_hours - exempted_hours)
 
 **Authentication:** the Prometheus requests use HTTP basic authentication with the repository secrets `USERNAME` and `PASSWORD` (*Settings → Secrets and variables → Actions*).
 
-**When it runs:** automatically after an exemption is created, edited or deleted, if it is a Global Cache exemption whose start (before or after an edit) is on or after the 1st of the month six months ago. It can also be run by hand from the Actions tab (*Compute Global Cache monthly SLA breaches → Run workflow*).
+**When it runs:** every hour (5 minutes past, UTC; GitHub can delay scheduled runs by a few minutes), automatically after an exemption is created, edited or deleted, if it is a Global Cache exemption whose start (before or after an edit) is on or after the 1st of the month six months ago. It can also be run by hand from the Actions tab (*Compute Global Cache monthly SLA breaches → Run workflow*).
 
 **Output:** `results/global-cache/<YYYY-MM>.json`, one file per month:
 

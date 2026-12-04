@@ -1,8 +1,10 @@
 name: Compute Global Cache monthly SLA breaches
 
-# Runs after a Global Cache exemption in the last 6 months (+ current month) is created, edited or
-# deleted (called from ingest-sla-exemption.yml), or by hand from the Actions tab.
+# Runs every hour, after a Global Cache exemption in the last 6 months (+ current month) is created,
+# edited or deleted (called from ingest-sla-exemption.yml), or by hand from the Actions tab.
 on:
+  schedule:
+    - cron: "5 * * * *"   # 5 minutes past every hour (UTC); GitHub may start it a few minutes late
   workflow_call:
     secrets:
       USERNAME:
