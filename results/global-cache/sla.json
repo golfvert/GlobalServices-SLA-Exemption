@@ -7,7 +7,7 @@
   "exempted_hours": 0,
   "sla_breaches": 10,
   "complete": false,
-  "query_time": "2026-12-05T22:56:30Z"
+  "query_time": "2026-12-06T03:43:32Z"
  },
  {
   "month": "2026-12",
@@ -17,7 +17,7 @@
   "exempted_hours": 0,
   "sla_breaches": 1,
   "complete": false,
-  "query_time": "2026-12-05T22:56:30Z"
+  "query_time": "2026-12-06T03:43:32Z"
  },
  {
   "month": "2026-12",
@@ -27,7 +27,7 @@
   "exempted_hours": 0,
   "sla_breaches": 1,
   "complete": false,
-  "query_time": "2026-12-05T22:56:30Z"
+  "query_time": "2026-12-06T03:43:32Z"
  },
  {
   "month": "2026-12",
@@ -37,7 +37,7 @@
   "exempted_hours": 0,
   "sla_breaches": 1,
   "complete": false,
-  "query_time": "2026-12-05T22:56:30Z"
+  "query_time": "2026-12-06T03:43:32Z"
  },
  {
   "month": "2026-12",
@@ -47,16 +47,16 @@
   "exempted_hours": 0,
   "sla_breaches": 1,
   "complete": false,
-  "query_time": "2026-12-05T22:56:30Z"
+  "query_time": "2026-12-06T03:43:32Z"
  },
  {
   "month": "2026-12",
   "month_start": "2026-12-01T00:00:00Z",
   "global_cache": "sa-ncm-global-cache",
-  "prometheus_breach_hours": 38,
+  "prometheus_breach_hours": 42,
   "exempted_hours": 0,
-  "sla_breaches": 38,
+  "sla_breaches": 42,
   "complete": false,
-  "query_time": "2026-12-05T22:56:30Z"
+  "query_time": "2026-12-06T03:43:32Z"
  }
 ]
