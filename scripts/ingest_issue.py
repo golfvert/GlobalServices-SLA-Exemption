@@ -38,6 +38,7 @@ YEAR_FILE_RE = re.compile(r"^(\d{4})-sla-exemptions\.jsonl$")
 
 ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 ALLOWED_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}
+ALL = "all"  # global_service value meaning "every service of service_type"
 FIELD_KEYS = {"global_service", "service_type", "start", "end", "exemption_hours", "comment"}
 ENTRY_KEYS = {"schema_version", "action", "id"} | FIELD_KEYS
 
@@ -132,7 +133,12 @@ def validate_fields(entry, cfg):
     services = {s["id"]: g["type"] for g in cfg["service_types"] for s in g["services"]}
 
     svc = entry.get("global_service")
-    if svc not in services:
+    types = {g["type"] for g in cfg["service_types"]}
+    if svc == ALL:
+        # One exemption for every service of a type (e.g. all Global Caches).
+        if entry.get("service_type") not in types:
+            errors.append(f"`service_type` must be one of {', '.join(sorted(types))} when `global_service` is `{ALL}`.")
+    elif svc not in services:
         errors.append(f"`global_service` `{svc}` is not in the configured list.")
     elif entry.get("service_type") != services[svc]:
         errors.append(f"`service_type` must be `{services[svc]}` for `{svc}`.")

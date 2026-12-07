@@ -85,7 +85,11 @@
     sel.innerHTML = '<option value="">Choose a Global Service…</option>';
     for (const group of cfg.service_types) {
       const og = document.createElement('optgroup');
-      og.label = group.type + 's';
+      og.label = SLA.plural(group.type);
+      const all = document.createElement('option');
+      all.value = SLA.ALL + ':' + group.type;
+      all.textContent = `All ${SLA.plural(group.type)}`;
+      og.appendChild(all);
       for (const s of group.services) {
         const o = document.createElement('option');
         o.value = s.id;
@@ -114,8 +118,11 @@
 
   function validate() {
     let ok = true;
-    const service = $('service').value;
-    ok &= setErr('service', serviceIndex[service] ? '' : 'Choose a Global Service.');
+    const choice = $('service').value;
+    const isAll = choice.startsWith(SLA.ALL + ':');
+    const service = isAll ? SLA.ALL : choice;
+    const serviceType = isAll ? choice.slice(SLA.ALL.length + 1) : serviceIndex[choice];
+    ok &= setErr('service', serviceType ? '' : 'Choose a Global Service.');
 
     const start = toUtcIso($('start').value);
     const end = toUtcIso($('end').value);
@@ -147,7 +154,7 @@
       action: editId ? 'update' : 'create',
       ...(editId ? { id: editId } : {}),
       global_service: service,
-      service_type: serviceIndex[service],
+      service_type: serviceType,
       start, end,
       exemption_hours: Number(raw),
       comment: c
@@ -161,13 +168,13 @@
     const rec = validate();
     if (!rec) return fail('Please fix the fields above.');
     if (!repo) return fail('Repository unknown: set "repository" (owner/name) in config/global-services.json.');
-    if (original && ['global_service', 'start', 'end', 'exemption_hours', 'comment'].every((k) => original[k] === rec[k])) {
+    if (original && ['global_service', 'service_type', 'start', 'end', 'exemption_hours', 'comment'].every((k) => original[k] === rec[k])) {
       return fail('Nothing has changed.');
     }
     $('status').className = 'status'; $('status').textContent = '';
     const title = editId
-      ? `${cfg.issue_title_prefix} update #${editId} ${rec.global_service} ${SLA.fmt(rec.start)}`
-      : `${cfg.issue_title_prefix} ${rec.global_service} ${SLA.fmt(rec.start)}`;
+      ? `${cfg.issue_title_prefix} update #${editId} ${SLA.serviceLabel(rec)} ${SLA.fmt(rec.start)}`
+      : `${cfg.issue_title_prefix} ${SLA.serviceLabel(rec)} ${SLA.fmt(rec.start)}`;
     const intro = editId
       ? `This issue was created by the Global Services SLA Exemption form to change exemption #${editId}.`
       : 'This issue was created by the Global Services SLA Exemption form.';
@@ -213,11 +220,12 @@
       return fail('Could not load the exemption (' + err.message + ').');
     }
     if (!original) return fail(`Exemption #${editId} was not found. It may have been deleted.`);
-    if (!serviceIndex[original.global_service]) {
+    const isAll = original.global_service === SLA.ALL;
+    if (!isAll && !serviceIndex[original.global_service]) {
       $('notice').hidden = false;
       $('notice').textContent = `"${original.global_service}" is no longer in the service list. Choose a current one.`;
     }
-    $('service').value = original.global_service;
+    $('service').value = isAll ? `${SLA.ALL}:${original.service_type}` : original.global_service;
     $('comment').value = original.comment;
     $('count').textContent = original.comment.length;
     $('start').value = toLocalInput(original.start);

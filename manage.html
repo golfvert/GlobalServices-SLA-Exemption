@@ -90,7 +90,7 @@
 
   function render() {
     const svc = $('filter').value;
-    const list = records.filter((r) => !svc || r.global_service === svc)
+    const list = records.filter((r) => !svc || SLA.serviceLabel(r) === svc)
       .sort((a, b) => b.start.localeCompare(a.start) || b.issue - a.issue);
     const hours = list.reduce((s, r) => s + (r.exemption_hours || 0), 0);
     $('totals').textContent = `${list.length} exemption${list.length === 1 ? '' : 's'} · ${hours} hour${hours === 1 ? '' : 's'} in total`;
@@ -101,7 +101,7 @@
     $('rows').innerHTML = list.map((r) => `
       <tr data-id="${r.issue}">
         <td class="num"><a href="https://github.com/${esc(repo)}/issues/${r.issue}" target="_blank" rel="noopener">${r.issue}</a></td>
-        <td class="svc">${esc(r.global_service)}</td>
+        <td class="svc">${r.global_service === SLA.ALL ? `<strong>${esc(SLA.serviceLabel(r))}</strong>` : esc(r.global_service)}</td>
         <td class="when">${esc(SLA.fmt(r.start))}</td>
         <td class="when">${esc(SLA.fmt(r.end))}</td>
         <td class="num">${esc(r.exemption_hours)}</td>
@@ -119,7 +119,7 @@
     const row = document.createElement('tr');
     row.className = 'confirm';
     row.innerHTML = `<td colspan="8"><div class="confirm-box">
-      <span>Delete exemption #${rec.issue} (${esc(rec.global_service)}, ${esc(SLA.fmt(rec.start))})?</span>
+      <span>Delete exemption #${rec.issue} (${esc(SLA.serviceLabel(rec))}, ${esc(SLA.fmt(rec.start))})?</span>
       <button type="button" class="danger" data-act="confirm-delete">Delete on GitHub</button>
       <button type="button" class="secondary" data-act="cancel">Cancel</button></div></td>`;
     tr.after(row);
@@ -127,7 +127,7 @@
     row.querySelector('[data-act="confirm-delete"]').onclick = () => {
       const payload = { schema_version: 1, action: 'delete', id: rec.issue };
       const url = SLA.issueUrl(repo,
-        `${cfg.issue_title_prefix} delete #${rec.issue} ${rec.global_service} ${SLA.fmt(rec.start)}`,
+        `${cfg.issue_title_prefix} delete #${rec.issue} ${SLA.serviceLabel(rec)} ${SLA.fmt(rec.start)}`,
         payload, `This issue was created by the Global Services SLA Exemption list to delete exemption #${rec.issue}.`);
       row.remove();
       notice(`A GitHub issue to delete #${rec.issue} has opened in a new tab. Press Create there, then Refresh here after about a minute.`);
@@ -159,7 +159,7 @@
       records = [];
       notice('Could not load ' + SLA.fileForYear(y) + ' (' + err.message + ').', true);
     }
-    const ids = [...new Set(records.map((r) => r.global_service))].sort();
+    const ids = [...new Set(records.map((r) => SLA.serviceLabel(r)))].sort();
     const keep = $('filter').value;
     $('filter').innerHTML = '<option value="">All services</option>' + ids.map((s) => `<option>${esc(s)}</option>`).join('');
     if (ids.includes(keep)) $('filter').value = keep;

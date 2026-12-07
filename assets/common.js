@@ -71,5 +71,10 @@ window.SLA = (() => {
     return text ? JSON.parse(text) : null;
   }
 
-  return { fileForYear, loadConfig, detectRepo, listYears, loadYear, issueUrl, fmt, readJson };
+  // An exemption for every service of a type is stored as global_service "all".
+  const ALL = 'all';
+  const plural = (type) => type + (type.endsWith('s') ? '' : 's');
+  const serviceLabel = (rec) => rec.global_service === ALL ? `All ${plural(rec.service_type)}` : rec.global_service;
+
+  return { ALL, plural, serviceLabel, fileForYear, loadConfig, detectRepo, listYears, loadYear, issueUrl, fmt, readJson };
 })();

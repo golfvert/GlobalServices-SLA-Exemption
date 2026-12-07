@@ -38,6 +38,7 @@ The issue trail doubles as an audit log: who added, changed or deleted what, and
 
 - All times are UTC (ISO 8601 with `Z`).
 - `issue` is the exemption's id: the number of the issue that created it. It never changes, even after edits.
+- `global_service` can be `"all"`: one exemption for every service of `service_type` (e.g. a problem affecting all Global Caches). The form offers it as the first choice of each group ("All Global Caches", "All Global Brokers"…; the hours count once for each of those services). The SLA computation adds its hours to every configured Global Cache.
 - `exemption_hours` is what the user typed; `duration_minutes` is computed from `start` and `end`.
 - After an edit the record also has `updated_by`, `updated_at` and `change_issues` (the issues that changed it). If an edit moves the start into another year, the record moves to that year's file.
 - Each file is sorted by start time.
