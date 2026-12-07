@@ -4,6 +4,7 @@
 For each month in the window (the 6 previous full months plus the current month so far):
   prometheus_breach_hours = count_over_time(METRIC[month]) - sum_over_time(METRIC[month])
   exempted_hours          = sum of exemption_hours of Global Cache exemptions that START in that month
+                            (an exemption with global_service "all" counts for every Global Cache)
   sla_breaches            = max(0, prometheus_breach_hours - exempted_hours)
 
 Full months are queried at the first second of the next month with a range equal to the month's length.
@@ -43,6 +44,7 @@ DATA_DIR = os.environ.get("DATA_DIR", "data")
 CONFIG_PATH = os.environ.get("CONFIG_PATH", "config/global-services.json")
 RESULTS_DIR = os.environ.get("RESULTS_DIR", "results/global-cache")
 SERVICE_TYPE = "Global Cache"
+ALL = "all"  # global_service value of an exemption covering every Global Cache
 
 
 def utc(dt_str):
@@ -139,7 +141,7 @@ def configured_caches():
 def main():
     now = get_now()
     allowed = configured_caches()
-    exemptions = [r for r in load_exemptions() if r["global_service"] in allowed]
+    exemptions = [r for r in load_exemptions() if r["global_service"] in allowed or r["global_service"] == ALL]
     os.makedirs(RESULTS_DIR, exist_ok=True)
     summary = []
 
@@ -154,8 +156,9 @@ def main():
         for r in exemptions:
             s = utc(r["start"])
             if start <= s < add_months(start, 1):
-                exempt[r["global_service"]] = exempt.get(r["global_service"], 0) + r["exemption_hours"]
-                ids.setdefault(r["global_service"], []).append(r["issue"])
+                for c in (sorted(allowed) if r["global_service"] == ALL else [r["global_service"]]):
+                    exempt[c] = exempt.get(c, 0) + r["exemption_hours"]
+                    ids.setdefault(c, []).append(r["issue"])
 
         caches = {}
         for cache in sorted(set(raw) | set(exempt)):
