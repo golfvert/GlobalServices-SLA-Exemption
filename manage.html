@@ -101,7 +101,7 @@
     $('rows').innerHTML = list.map((r) => `
       <tr data-id="${r.issue}">
         <td class="num"><a href="https://github.com/${esc(repo)}/issues/${r.issue}" target="_blank" rel="noopener">${r.issue}</a></td>
-        <td class="svc">${r.global_service === SLA.ALL ? `<strong>${esc(SLA.serviceLabel(r))}</strong>` : esc(r.global_service)}</td>
+        <td class="svc">${esc(SLA.serviceLabel(r))}</td>
         <td class="when">${esc(SLA.fmt(r.start))}</td>
         <td class="when">${esc(SLA.fmt(r.end))}</td>
         <td class="num">${esc(r.exemption_hours)}</td>
