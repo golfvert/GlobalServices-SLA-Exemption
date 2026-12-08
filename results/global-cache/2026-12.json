@@ -2,10 +2,10 @@
   "month": "2026-12",
   "complete": false,
   "period_start": "2026-12-01T00:00:00Z",
-  "period_end": "2026-12-08T02:54:24Z",
-  "computed_at": "2026-12-08T02:54:24Z",
-  "query": "count_over_time(wmo_wis2:scgc_cache_sla_met_combined_broad:1h[615264s]) - sum_over_time(wmo_wis2:scgc_cache_sla_met_combined_broad:1h[615264s])",
-  "query_time": "2026-12-08T02:54:24Z",
+  "period_end": "2026-12-08T13:59:50Z",
+  "computed_at": "2026-12-08T13:59:50Z",
+  "query": "count_over_time(wmo_wis2:scgc_cache_sla_met_combined_broad:1h[655190s]) - sum_over_time(wmo_wis2:scgc_cache_sla_met_combined_broad:1h[655190s])",
+  "query_time": "2026-12-08T13:59:50Z",
   "metric": "wmo_wis2:scgc_cache_sla_met_combined_broad:1h",
   "caches": {
     "cn-cma-global-cache": {
@@ -54,13 +54,13 @@
       "sla_breaches": 0
     },
     "sa-ncm-global-cache": {
-      "prometheus_breach_hours": 71,
+      "prometheus_breach_hours": 76,
       "exempted_hours": 2,
       "exemption_ids": [
         31,
         32
       ],
-      "sla_breaches": 69
+      "sla_breaches": 74
     }
   }
 }
