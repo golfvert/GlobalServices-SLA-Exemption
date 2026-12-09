@@ -1,7 +1,7 @@
 month,month_start,global_cache,prometheus_breach_hours,exempted_hours,sla_breaches,complete,query_time
-2026-12,2026-12-01T00:00:00Z,cn-cma-global-cache,19,2,17,false,2026-12-08T13:59:50Z
-2026-12,2026-12-01T00:00:00Z,data-metoffice-noaa-global-cache,2,2,0,false,2026-12-08T13:59:50Z
-2026-12,2026-12-01T00:00:00Z,de-dwd-global-cache,2,2,0,false,2026-12-08T13:59:50Z
-2026-12,2026-12-01T00:00:00Z,jp-jma-global-cache,2,2,0,false,2026-12-08T13:59:50Z
-2026-12,2026-12-01T00:00:00Z,kr-kma-global-cache,2,2,0,false,2026-12-08T13:59:50Z
-2026-12,2026-12-01T00:00:00Z,sa-ncm-global-cache,76,2,74,false,2026-12-08T13:59:50Z
+2026-12,2026-12-01T00:00:00Z,cn-cma-global-cache,20,2,18,false,2026-12-09T00:34:31Z
+2026-12,2026-12-01T00:00:00Z,data-metoffice-noaa-global-cache,2,2,0,false,2026-12-09T00:34:31Z
+2026-12,2026-12-01T00:00:00Z,de-dwd-global-cache,2,2,0,false,2026-12-09T00:34:31Z
+2026-12,2026-12-01T00:00:00Z,jp-jma-global-cache,2,2,0,false,2026-12-09T00:34:31Z
+2026-12,2026-12-01T00:00:00Z,kr-kma-global-cache,2,2,0,false,2026-12-09T00:34:31Z
+2026-12,2026-12-01T00:00:00Z,sa-ncm-global-cache,84,2,82,false,2026-12-09T00:34:31Z
